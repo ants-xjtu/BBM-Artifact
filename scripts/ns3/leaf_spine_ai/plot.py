@@ -30,8 +30,8 @@ def _summary(path: Path) -> list[dict[str, str]]:
         fields = set(reader.fieldnames or ())
         required = {
             "topology", "scenario", "bm", "group_size", "message_size_mb",
-            "status", "avg_switch_loss_rate", "worst_switch_loss_rate",
-            "avg_jct_over_bbm", "max_jct_over_bbm", "max_jct_over_themis",
+            "status", "avg_jct_ns", "max_jct_ns",
+            "avg_switch_loss_rate", "worst_switch_loss_rate",
         }
         missing = sorted(required - fields)
         if missing or len(fields) != len(reader.fieldnames or ()):
@@ -62,17 +62,17 @@ def _rows(path: Path, methods) -> dict[tuple[int, str], dict[str, str]]:
         try:
             group = int(row["group_size"])
             message_size = int(row["message_size_mb"])
-            metrics = [float(row[field]) for field in (
-                "avg_switch_loss_rate", "worst_switch_loss_rate",
-                "avg_jct_over_bbm", "max_jct_over_bbm", "max_jct_over_themis",
-            )]
+            avg_jct = float(row["avg_jct_ns"])
+            max_jct = float(row["max_jct_ns"])
+            avg_loss = float(row["avg_switch_loss_rate"])
+            worst_loss = float(row["worst_switch_loss_rate"])
         except (TypeError, ValueError) as exc:
             raise ValueError(f"{path}:{number}: invalid numeric summary field") from exc
-        if group != GROUP_SIZE or message_size != size or any(
-            not math.isfinite(value) or value < 0 for value in metrics
-        ):
-            raise ValueError(f"{path}:{number}: invalid scenario dimensions or metrics")
-        if not metrics[0] <= metrics[1] <= 1:
+        if group != GROUP_SIZE or message_size != size:
+            raise ValueError(f"{path}:{number}: invalid scenario dimensions")
+        if not 0 < avg_jct <= max_jct < math.inf:
+            raise ValueError(f"{path}:{number}: invalid completion times")
+        if not 0 <= avg_loss <= worst_loss <= 1:
             raise ValueError(f"{path}:{number}: invalid switch loss rates")
         selected[key] = row
     for size in MESSAGE_SIZES:
@@ -80,6 +80,15 @@ def _rows(path: Path, methods) -> dict[tuple[int, str], dict[str, str]]:
             if (size, method) not in selected:
                 raise ValueError(f"{path}: missing {size} MB/{method}")
     return selected
+
+
+def _normalized(rows, metric, baseline, methods):
+    """Normalize a completion-time metric against a matching baseline row."""
+    return {
+        bm: [float(rows[size, bm][metric]) / float(rows[size, baseline][metric])
+             for size in MESSAGE_SIZES]
+        for bm in methods
+    }
 
 
 def _bar(values, ylabel, output):
@@ -101,18 +110,18 @@ def render(data: Path, output: Path) -> None:
     methods = tuple(key for key, _ in METHODS)
     rows = _rows(data / "ai-workload-summary.csv", set(methods) | set(themis.METHODS))
 
-    def series(field, bms=methods, scale=1):
-        return {bm: [scale * float(rows[size, bm][field]) for size in MESSAGE_SIZES] for bm in bms}
-
     prefix = f"leaf-spine-ai-group-{GROUP_SIZE}"
-    for label, field in (("average", "avg_jct_over_bbm"), ("max", "max_jct_over_bbm")):
-        _bar(series(field), "Normalized CCT", output / f"{prefix}-normalized-{label}-cct.pdf")
+    for label, field in (("average", "avg_jct_ns"), ("max", "max_jct_ns")):
+        _bar(_normalized(rows, field, "bbm", methods),
+             "Normalized CCT", output / f"{prefix}-normalized-{label}-cct.pdf")
 
     fields = {"average": "avg_switch_loss_rate", "worst": "worst_switch_loss_rate"}
     names = [f"{prefix}-{label}-packet-loss.pdf" for label in fields]
     with myplot.aligned_exports((names,)):
         for name, field in zip(names, fields.values()):
-            _bar(series(field, scale=100), r"Packet Loss Rate (\%)", output / name)
+            loss = {bm: [100 * float(rows[size, bm][field]) for size in MESSAGE_SIZES]
+                    for bm in methods}
+            _bar(loss, r"Packet Loss Rate (\%)", output / name)
 
-    themis.render_sweep(series("max_jct_over_themis", themis.METHODS),
+    themis.render_sweep(_normalized(rows, "max_jct_ns", themis.ORIGINAL, themis.METHODS),
                         MESSAGE_SIZES, "ai64-max-cct", output)

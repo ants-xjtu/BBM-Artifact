@@ -54,7 +54,7 @@ Each PDF uses the paper's figure number and panel letter. Choose an output direc
 
 ## Run new simulations
 
-[run.py](run.py) runs each scenario in two steps. First, the native ns-3 shell script runs the simulations and saves raw records under `ns3/results/`. Then the corresponding tool in `ns3/examples/hybrid-buffer/tools/` writes the plotting CSVs directly to the directory passed with `--output-dir`. The `--paper-summary` option selects the fields and files used by the paper.
+[run.py](run.py) runs each scenario in two steps. First, the native ns-3 shell script runs the simulations and saves raw records under `ns3/results/`. Then the corresponding tool in `ns3/examples/hybrid-buffer/tools/` writes its standard summaries to the directory passed with `--output-dir`. For `crosscheck`, the runner passes `--no-plot` to skip the tool's built-in figures. The [scenario plotters](scripts/ns3/) compute worst-port hit rates and normalized completion times when you run `plot.py`.
 
 | Scenario | Summary tool | Output directory |
 | --- | --- | --- |
@@ -63,7 +63,7 @@ Each PDF uses the paper's figure number and panel letter. Choose an output direc
 | `leaf-spine-ai` | `summarize_leaf_spine_ai_workload.py` | `results/ns3/leaf-spine-ai/` |
 | `crosscheck` | `plot_motivation_summary.py` | `results/crosscheck/ns3/` |
 
-The full suite needs tens of gigabytes of disk space. Rerunning a scenario can reuse or overwrite existing raw records.
+The full suite needs tens of gigabytes of disk space. The backbone tools also write time series and other tables under `by-load/`. The [archive](paper/README.md#data-layout) keeps only the CSVs needed to redraw the figures, at the same relative paths. Rerunning a scenario can reuse or overwrite existing raw records.
 
 ### Set up the simulator
 
@@ -102,7 +102,7 @@ You can also pass individual scenario names or use `python run.py all` to includ
 
 ### Rebuild summaries from existing runs
 
-If you already have raw records in `ns3/results/`, use `--process-only` to run just the summary tools. After updating the artifact, run `git submodule update --init --recursive -- ns3` to use the matching tool versions.
+If you already have raw records in `ns3/results/`, use `--process-only` to run just the summary tools. Do this once if your old backbone results contain only a top-level `bm-summary.csv`. The plotter now needs the per-load VOQ summaries too. After updating the artifact, run `git submodule update --init --recursive -- ns3` to use the matching tool versions.
 
 ```bash
 python run.py --process-only ns3 -j 4

@@ -83,8 +83,8 @@ def processing(scene, jobs):
     else:
         tool = "plot_motivation_summary.py"
         args = ["--scenario-dir", MOTIVATION, "--test-prefix", "star-sim-test-05",
-                "--bms", "bbm dt", "--bin-us", "5"]
-    return [sys.executable, TOOLS / tool, *args, "--paper-summary", "--output-dir", output]
+                "--bms", "bbm dt", "--bin-us", "5", "--no-plot"]
+    return [sys.executable, TOOLS / tool, *args, "--output-dir", output]
 
 
 def execute(command, dry_run):

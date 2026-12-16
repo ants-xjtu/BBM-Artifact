@@ -17,13 +17,17 @@ The first command reproduces all 24 ns-3 panels. The second renders the eight SN
 
 ## Data layout
 
-The [archive](data/) contains five CSV files, three for the ns-3 workloads and two for the FPGA comparison. You supply the FPGA captures. The archive (`paper/data/`) and [local results](../results/) share the following layout. All inputs for a plotting command must be under the same data root.
+The [archive](data/) includes the native ns-3 summary tables needed by the plotters. You supply the FPGA captures. The same paths work under `paper/data/` and [local results](../results/). Local runs also produce auxiliary tables that the plotters ignore. Keep all inputs for a plotting command under the same data root.
 
 ```text
 <data-root>/
 ├── ns3/
-│   ├── sndlib/bm-summary.csv
-│   ├── mawi-trace/bm-summary.csv
+│   ├── sndlib/
+│   │   ├── across-load/bm-summary.csv
+│   │   └── by-load/<load_label>/voq-hit-rate-summary.csv
+│   ├── mawi-trace/
+│   │   ├── across-load/bm-summary.csv
+│   │   └── by-load/<load_label>/voq-hit-rate-summary.csv
 │   └── leaf-spine-ai/ai-workload-summary.csv
 ├── fpga/
 │   ├── pathological/<method>/*.csv
@@ -41,9 +45,11 @@ The [archive](data/) contains five CSV files, three for the ns-3 workloads and t
 
 ## ns-3 summary fields
 
-**Backbone workloads.** Each of the SNDlib and MAWI summaries contains 216 records covering 27 buffer management policies and eight loads from 20% through 90%. The plotter selects rows by `bm` and `load_percent` and reads `drop_rate`, `sram_hit_rate`, and `worst_port_hit_rate`. The ns-3 tool computes the last metric from virtual output queue (VOQ) counters for the original Themis and the 8/0.25 variant only.
+**Backbone workloads.** Each `across-load/bm-summary.csv` contains 216 records covering 27 buffer management policies and eight loads from 20% through 90%. The [backbone plotter](../scripts/ns3/backbone/plot.py) selects rows by `bm` and `load_percent` and reads `drop_rate` and `sram_hit_rate`. It uses `load_label` to find the matching virtual output queue (VOQ) table, for example `50G-20%` for SNDlib and `20%` for MAWI.
 
-**Leaf-spine AI workload.** The 84 records cover 21 policies and four message sizes (32, 64, 128, and 256 MB) for 64-host AllToAllv groups on the `8x16x8-400g` topology. The plotter reads `avg_switch_loss_rate` and `worst_switch_loss_rate` for packet loss. For completion times, `normalize_cct` compares runs of the same message size to compute `avg_jct_over_bbm`, `max_jct_over_bbm`, and `max_jct_over_themis`.
+For the original Themis and its 8/0.25 variant, the plotter sums `sram_unique_dequeue_pkts` and `dram_unique_dequeue_pkts` by output port across priorities and epochs. It computes each active port's hit rate and takes the minimum for Figures 26 and 30.
+
+**Leaf-spine AI workload.** The 84 records cover 21 policies and four message sizes (32, 64, 128, and 256 MB) for 64-host AllToAllv groups on the `8x16x8-400g` topology. The [AI plotter](../scripts/ns3/leaf_spine_ai/plot.py) reads `avg_switch_loss_rate` and `worst_switch_loss_rate` for packet loss. For each message size, it divides `avg_jct_ns` and `max_jct_ns` by the matching BBM values for Figure 15. Figure 29 uses the original Themis maximum as the denominator.
 
 **FPGA comparison.** The two summaries under `crosscheck/ns3/` report the last observed allocation in each 5 µs bin and the corresponding memory bandwidth in Gbps. A blank cell indicates a missing observation. A zero indicates a measured value.
 

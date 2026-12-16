@@ -11,6 +11,7 @@ from scripts.ns3 import themis
 
 LOADS = tuple(range(20, 100, 10))
 SELECTED_THEMIS = themis.key(themis.BASELINE)
+HIT_METHODS = (themis.ORIGINAL, SELECTED_THEMIS)
 METHODS = {
     "bbm": "BBM",
     "dt": "DT-Hybrid",
@@ -21,12 +22,12 @@ METHODS = {
 
 
 def _read(path, methods):
-    """Require one successful result for each plotted point, ignoring unrelated cases."""
+    """Select one successful run per method and load from the across-load table."""
     selected = {}
     with path.open(newline="", encoding="utf-8-sig") as stream:
         reader = csv.DictReader(stream)
         header = reader.fieldnames or []
-        fields = {"drop_rate", "hit_rate_status", "sram_hit_rate", "worst_port_hit_rate"}
+        fields = {"load_label", "drop_rate", "hit_rate_status", "sram_hit_rate"}
         missing = {"bm", "load_percent", "status", *fields} - set(header)
         if missing or len(header) != len(set(header)):
             raise ValueError(f"{path}: duplicate columns or missing fields {sorted(missing)}")
@@ -48,7 +49,7 @@ def _read(path, methods):
                 raise ValueError(f"{location}: incomplete or failed run {bm} at {load:g}%")
             if "tx_packets" in row and _number(row, "tx_packets", location) <= 0:
                 raise ValueError(f"{location}: no transmitted packets")
-            if bm in ("themis", SELECTED_THEMIS) and row["hit_rate_status"] != "ok":
+            if bm in HIT_METHODS and row["hit_rate_status"] != "ok":
                 raise ValueError(f"{location}: incomplete hit rates")
             selected[key] = row
     for bm in methods:
@@ -56,6 +57,55 @@ def _read(path, methods):
             if (bm, load) not in selected:
                 raise ValueError(f"{path}: missing {bm} at {load:g}%")
     return selected
+
+
+def _worst_port_hit_rates(path):
+    """Sum Themis dequeue counters across priorities and epochs before taking the minimum."""
+    required = {"bm", "port", "sram_unique_dequeue_pkts", "dram_unique_dequeue_pkts"}
+    by_method = {bm: {} for bm in HIT_METHODS}
+    with path.open(newline="", encoding="utf-8-sig") as stream:
+        reader = csv.DictReader(stream)
+        fields = reader.fieldnames or []
+        if len(fields) != len(set(fields)) or not required <= set(fields):
+            missing = sorted(required - set(fields))
+            raise ValueError(f"{path}: missing or duplicate required columns: {missing}")
+        for row in reader:
+            bm = row["bm"]
+            if bm not in by_method:
+                continue
+            try:
+                if None in row or None in row.values():
+                    raise ValueError("incorrect column count")
+                port = int(row["port"])
+                sram = int(row["sram_unique_dequeue_pkts"])
+                dram = int(row["dram_unique_dequeue_pkts"])
+                if port < 0 or not 0 <= dram <= sram:
+                    raise ValueError(f"invalid Themis port or dequeue counts for {bm}")
+                counters = by_method[bm].setdefault(port, [0, 0])
+                counters[0] += sram
+                counters[1] += dram
+            except (TypeError, ValueError) as error:
+                raise ValueError(f"{path}:{reader.line_num}: {error}") from error
+    rates = {}
+    for bm, by_port in by_method.items():
+        active = [1 - dram / sram for sram, dram in by_port.values() if sram > 0]
+        if not active:
+            raise ValueError(f"{path}: no port has a positive dequeue count for {bm}")
+        rates[bm] = min(active)
+    return rates
+
+
+def _worst_port_curves(rows, by_load):
+    """Read one VOQ summary per load for both Themis curves."""
+    curves = {bm: [] for bm in HIT_METHODS}
+    for load in LOADS:
+        label = rows[themis.ORIGINAL, load]["load_label"]
+        if not label or label != rows[SELECTED_THEMIS, load]["load_label"]:
+            raise ValueError(f"{by_load}: inconsistent Themis load labels at {load}%")
+        rates = _worst_port_hit_rates(by_load / label / "voq-hit-rate-summary.csv")
+        for bm in HIT_METHODS:
+            curves[bm].append(100 * rates[bm])
+    return curves
 
 
 def _number(row, field, location):
@@ -143,20 +193,20 @@ def _hit(series, path):
 
 
 def render(data, output, workload):
-    path = data / "bm-summary.csv"
+    across = data / "across-load" / "bm-summary.csv"
     slug = {"sndlib": "sndlib", "mawi-trace": "mawi"}[workload]
     methods = set(METHODS) | set(ABLATION) | set(themis.METHODS)
-    rows = _read(path, methods)
+    rows = _read(across, methods)
+    worst = _worst_port_curves(rows, data / "by-load")
 
     def curve(bm, field):
-        return [_percent(rows[bm, load], field, path) for load in LOADS]
+        return [_percent(rows[bm, load], field, across) for load in LOADS]
 
     loss = {bm: curve(bm, "drop_rate") for bm in methods}
     _main(loss, output / f"backbone-{slug}-packet-loss.pdf")
     _ablation(loss, output / f"ablation-{slug}-packet-loss.pdf")
-    worst = curve("themis", "worst_port_hit_rate")
-    _hit({"Average": curve("themis", "sram_hit_rate"), "Worst port": worst},
+    _hit({"Average": curve(themis.ORIGINAL, "sram_hit_rate"), "Worst port": worst[themis.ORIGINAL]},
          output / f"backbone-original-themis-{slug}-sram-hit-rate.pdf")
-    _hit({"Original Themis": worst, "Themis-sbm (8/0.25)": curve(SELECTED_THEMIS, "worst_port_hit_rate")},
+    _hit({"Original Themis": worst[themis.ORIGINAL], "Themis-sbm (8/0.25)": worst[SELECTED_THEMIS]},
          output / f"backbone-selected-themis-{slug}-sram-hit-rate.pdf")
     themis.render_sweep(loss, LOADS, f"{slug}-loss", output)
