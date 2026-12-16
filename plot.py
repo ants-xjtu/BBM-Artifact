@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Plot complete experiment scenarios from results/ or paper/data/."""
+
+import argparse
+import csv
+from importlib import import_module
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+ROOT = Path(__file__).resolve().parent
+NS3 = ("sndlib", "mawi-trace", "leaf-spine-ai")
+FPGA = ("pathological", "differentiation", "granularity", "reactive")
+SCENARIOS = (*NS3, *FPGA, "crosscheck")
+GROUPS = {"ns3": NS3, "fpga": FPGA, "all": SCENARIOS}
+
+
+def plot_scenario(scene, data, output):
+    if scene in FPGA:
+        module = import_module(f"scripts.fpga.{scene}.plot")
+        module.render(data / "fpga" / scene, output)
+    elif scene == "crosscheck":
+        from scripts.crosscheck.plot import render
+
+        render(data / "fpga/differentiation", data / "ns3/crosscheck", output)
+    elif scene == "leaf-spine-ai":
+        from scripts.ns3.leaf_spine_ai.plot import render
+
+        render(data / "ns3" / scene, output)
+    else:
+        from scripts.ns3.backbone.plot import render
+
+        render(data / "ns3" / scene, output, scene)
+
+
+def publish(scenes, data, output):
+    os.environ.setdefault("MPLBACKEND", "Agg")
+    from scripts.common.plotting import paper_panel_context
+
+    # Paper numbers are output names only. A scenario can supply panels for
+    # several figures, and one figure can combine several scenarios.
+    with (ROOT / "paper/panels.tsv").open(encoding="utf-8", newline="") as stream:
+        panels = [row for row in csv.DictReader(stream, delimiter="\t") if row["scenario"] in scenes]
+    output.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".plots-", dir=output) as tmp:
+        stage = Path(tmp)
+        for scene in scenes:
+            print(f"Plotting {scene} from {data}", flush=True)
+            with paper_panel_context():
+                plot_scenario(scene, data, stage)
+        files = [(stage / Path(row["rendered_pdf"]).name, output / Path(row["pdf"]).name)
+                 for row in panels]
+        expected = {source for source, _ in files}
+        actual = {pdf for pdf in stage.glob("*.pdf") if pdf.stat().st_size}
+        if expected != actual:
+            raise ValueError(f"PDFs inconsistent with panels.tsv: {sorted(p.name for p in expected ^ actual)}")
+        for source, target in files:
+            source.replace(target)
+    print(f"Wrote {len(files)} PDFs to {output}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("scenarios", nargs="*", metavar="SCENARIO",
+                        help="One or more scenario names or groups (default: ns3).")
+    parser.add_argument("--list", action="store_true", help="List scenarios and groups.")
+    parser.add_argument("--data-dir", type=Path, default=ROOT / "results",
+                        help="Data root (default: results/). Use paper/data for quick reproduction.")
+    parser.add_argument("--output-dir", type=Path, default=ROOT / "figures",
+                        help="PDF directory (default: figures/).")
+    args = parser.parse_args()
+    if args.list:
+        print("ns3       ", *NS3)
+        print("fpga      ", *FPGA)
+        print("crosscheck  requires ns3/crosscheck and fpga/differentiation")
+        print("all         ns3, fpga and crosscheck")
+        return
+    scenes = []
+    for name in args.scenarios or ["ns3"]:
+        if name not in GROUPS and name not in SCENARIOS:
+            parser.error(f"unknown scenario {name!r}. Use --list for the available scenarios.")
+        scenes.extend(GROUPS.get(name, (name,)))
+    data = args.data_dir.expanduser().resolve()
+    output = args.output_dir.expanduser().resolve()
+    protected = (data, ROOT / "scripts", ROOT / "paper", ROOT / "ns3", ROOT / "results")
+    if output == ROOT or any(output.is_relative_to(path) for path in protected):
+        parser.error("Choose an output directory outside the source, data and reference folders.")
+    try:
+        publish(tuple(dict.fromkeys(scenes)), data, output)
+    except (OSError, ValueError, ImportError) as exc:
+        parser.exit(1, f"plot.py: {exc}\n")
+
+
+if __name__ == "__main__":
+    main()

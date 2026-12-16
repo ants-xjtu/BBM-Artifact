@@ -1,0 +1,65 @@
+scenario	figure	panel	page	topic	label	pdf	rendered_pdf	scripts
+pathological	3	a	4	场景 1 · DT 的缓存占用与 DRAM 吞吐率	fig:motivation:pathological	paper/figures/fig3a.pdf	buffer-occupancy-pathological-dt.pdf	scripts/fpga/pathological/plot.py
+pathological	3	b	4	场景 1 · DT 的缓存占用与 DRAM 吞吐率	fig:motivation:pathological	paper/figures/fig3b.pdf	dram-throughput-pathological-dt.pdf	scripts/fpga/pathological/plot.py
+pathological	4	a	4	场景 1 · 仅两个队列进入 DRAM 时的占用与吞吐率	fig:motivation:pathological-2d2s	paper/figures/fig4a.pdf	buffer-occupancy-pathological-dt-2d2s.pdf	scripts/fpga/pathological/plot.py
+pathological	4	b	4	场景 1 · 仅两个队列进入 DRAM 时的占用与吞吐率	fig:motivation:pathological-2d2s	paper/figures/fig4b.pdf	dram-throughput-pathological-dt-2d2s.pdf	scripts/fpga/pathological/plot.py
+differentiation	5	a	5	场景 2 · 三种流量放置策略的占用与累计丢包	fig:motivation:differentiation	paper/figures/fig5a.pdf	buffer-occupancy-differentiation-dt.pdf	scripts/fpga/differentiation/plot.py
+differentiation	5	b	5	场景 2 · 三种流量放置策略的占用与累计丢包	fig:motivation:differentiation	paper/figures/fig5b.pdf	buffer-occupancy-differentiation-small_dram.pdf	scripts/fpga/differentiation/plot.py
+differentiation	5	c	5	场景 2 · 三种流量放置策略的占用与累计丢包	fig:motivation:differentiation	paper/figures/fig5c.pdf	buffer-occupancy-differentiation-large_dram.pdf	scripts/fpga/differentiation/plot.py
+differentiation	5	d	5	场景 2 · 三种流量放置策略的占用与累计丢包	fig:motivation:differentiation	paper/figures/fig5d.pdf	packet-drop-comparison-differentiation.pdf	scripts/fpga/differentiation/plot.py
+granularity	6	a	5	场景 3 · 四种带宽分配方式下的缓存占用	fig:motivation:granularity	paper/figures/fig6a.pdf	buffer-occupancy-granularity-dt-1d2s.pdf	scripts/fpga/granularity/plot.py
+granularity	6	b	5	场景 3 · 四种带宽分配方式下的缓存占用	fig:motivation:granularity	paper/figures/fig6b.pdf	buffer-occupancy-granularity-dt-2d1s.pdf	scripts/fpga/granularity/plot.py
+granularity	6	c	5	场景 3 · 四种带宽分配方式下的缓存占用	fig:motivation:granularity	paper/figures/fig6c.pdf	buffer-occupancy-granularity-dt.pdf	scripts/fpga/granularity/plot.py
+granularity	6	d	5	场景 3 · 四种带宽分配方式下的缓存占用	fig:motivation:granularity	paper/figures/fig6d.pdf	buffer-occupancy-granularity-route-admin.pdf	scripts/fpga/granularity/plot.py
+reactive	7	a	6	场景 4 · 被动和主动使用 DRAM 时的缓存占用	fig:motivation:reactive	paper/figures/fig7a.pdf	buffer-occupancy-reactive-dt.pdf	scripts/fpga/reactive/plot.py
+reactive	7	b	6	场景 4 · 被动和主动使用 DRAM 时的缓存占用	fig:motivation:reactive	paper/figures/fig7b.pdf	buffer-occupancy-reactive-dt-2d.pdf	scripts/fpga/reactive/plot.py
+pathological	10	a	10	场景 1 · BBM 的缓存占用与 DRAM 读写带宽	fig:evaluation:pathological	paper/figures/fig10a.pdf	buffer-occupancy-pathological-bbm.pdf	scripts/fpga/pathological/plot.py
+pathological	10	b	10	场景 1 · BBM 的缓存占用与 DRAM 读写带宽	fig:evaluation:pathological	paper/figures/fig10b.pdf	dram-throughput-pathological-bbm.pdf	scripts/fpga/pathological/plot.py
+differentiation	11	a	10	场景 2 · BBM 的逐队列 DRAM 占用与写带宽分配	fig:evaluation:differentiation	paper/figures/fig11a.pdf	differentiation-dram-per-queue-occupancy.pdf	scripts/fpga/differentiation/plot.py
+differentiation	11	b	10	场景 2 · BBM 的逐队列 DRAM 占用与写带宽分配	fig:evaluation:differentiation	paper/figures/fig11b.pdf	differentiation-bandwidth.pdf	scripts/fpga/differentiation/plot.py
+granularity	12	a	10	场景 3 · BBM 的总占用与逐流 DRAM 写带宽估算	fig:evaluation:granularity	paper/figures/fig12a.pdf	granularity-bbm-occupancy.pdf	scripts/fpga/granularity/plot.py
+granularity	12	b	10	场景 3 · BBM 的总占用与逐流 DRAM 写带宽估算	fig:evaluation:granularity	paper/figures/fig12b.pdf	granularity-bbm-flow-write-bandwidth.pdf	scripts/fpga/granularity/plot.py
+reactive	13	a	10	场景 4 · BBM 主动使用 DRAM 时的占用与读写带宽	fig:evaluation:reactive	paper/figures/fig13a.pdf	reactive-bbm-occupancy.pdf	scripts/fpga/reactive/plot.py
+reactive	13	b	10	场景 4 · BBM 主动使用 DRAM 时的占用与读写带宽	fig:evaluation:reactive	paper/figures/fig13b.pdf	reactive-bbm-bandwidth.pdf	scripts/fpga/reactive/plot.py
+mawi-trace	14	a	11	骨干网 · MAWI 与 SNDlib 负载下的丢包率	fig:evaluation:backbone	paper/figures/fig14a.pdf	backbone-mawi-packet-loss.pdf	scripts/ns3/backbone/plot.py
+sndlib	14	b	11	骨干网 · MAWI 与 SNDlib 负载下的丢包率	fig:evaluation:backbone	paper/figures/fig14b.pdf	backbone-sndlib-packet-loss.pdf	scripts/ns3/backbone/plot.py
+leaf-spine-ai	15	a	11	AllToAllv · 64 台服务器的平均和最大归一化 CCT	fig:evaluation:ai:size	paper/figures/fig15a.pdf	leaf-spine-ai-group-64-normalized-average-cct.pdf	scripts/ns3/leaf_spine_ai/plot.py
+leaf-spine-ai	15	b	11	AllToAllv · 64 台服务器的平均和最大归一化 CCT	fig:evaluation:ai:size	paper/figures/fig15b.pdf	leaf-spine-ai-group-64-normalized-max-cct.pdf	scripts/ns3/leaf_spine_ai/plot.py
+leaf-spine-ai	16	a	12	AllToAllv · 64 台服务器的平均和最差交换机丢包率	fig:evaluation:ai:loss	paper/figures/fig16a.pdf	leaf-spine-ai-group-64-average-packet-loss.pdf	scripts/ns3/leaf_spine_ai/plot.py
+leaf-spine-ai	16	b	12	AllToAllv · 64 台服务器的平均和最差交换机丢包率	fig:evaluation:ai:loss	paper/figures/fig16b.pdf	leaf-spine-ai-group-64-worst-packet-loss.pdf	scripts/ns3/leaf_spine_ai/plot.py
+mawi-trace	17	a	12	组件消融 · MAWI 与 SNDlib 负载下的丢包率	fig:evaluation:ablation:backbone	paper/figures/fig17a.pdf	ablation-mawi-packet-loss.pdf	scripts/ns3/backbone/plot.py
+sndlib	17	b	12	组件消融 · MAWI 与 SNDlib 负载下的丢包率	fig:evaluation:ablation:backbone	paper/figures/fig17b.pdf	ablation-sndlib-packet-loss.pdf	scripts/ns3/backbone/plot.py
+crosscheck	24	a	21	场景 2 · BBM 的 FPGA 与 ns-3 占用、读写带宽对照	fig:appendix:crosscheck-bbm	paper/figures/fig24a.pdf	differentiation-crosscheck-bbm-sram-occupancy.pdf	scripts/crosscheck/plot.py
+crosscheck	24	b	21	场景 2 · BBM 的 FPGA 与 ns-3 占用、读写带宽对照	fig:appendix:crosscheck-bbm	paper/figures/fig24b.pdf	differentiation-crosscheck-bbm-dram-occupancy.pdf	scripts/crosscheck/plot.py
+crosscheck	24	c	21	场景 2 · BBM 的 FPGA 与 ns-3 占用、读写带宽对照	fig:appendix:crosscheck-bbm	paper/figures/fig24c.pdf	differentiation-crosscheck-bbm-dram-read-bandwidth.pdf	scripts/crosscheck/plot.py
+crosscheck	24	d	21	场景 2 · BBM 的 FPGA 与 ns-3 占用、读写带宽对照	fig:appendix:crosscheck-bbm	paper/figures/fig24d.pdf	differentiation-crosscheck-bbm-dram-write-bandwidth.pdf	scripts/crosscheck/plot.py
+crosscheck	25	a	21	场景 2 · DT 的 FPGA 与 ns-3 占用、读写带宽对照	fig:appendix:crosscheck-dt	paper/figures/fig25a.pdf	differentiation-crosscheck-dt-sram-occupancy.pdf	scripts/crosscheck/plot.py
+crosscheck	25	b	21	场景 2 · DT 的 FPGA 与 ns-3 占用、读写带宽对照	fig:appendix:crosscheck-dt	paper/figures/fig25b.pdf	differentiation-crosscheck-dt-dram-occupancy.pdf	scripts/crosscheck/plot.py
+crosscheck	25	c	21	场景 2 · DT 的 FPGA 与 ns-3 占用、读写带宽对照	fig:appendix:crosscheck-dt	paper/figures/fig25c.pdf	differentiation-crosscheck-dt-dram-read-bandwidth.pdf	scripts/crosscheck/plot.py
+crosscheck	25	d	21	场景 2 · DT 的 FPGA 与 ns-3 占用、读写带宽对照	fig:appendix:crosscheck-dt	paper/figures/fig25d.pdf	differentiation-crosscheck-dt-dram-write-bandwidth.pdf	scripts/crosscheck/plot.py
+sndlib	26	a	21	原始 Themis · 平均和最差端口的片上出队命中率	fig:appendix:themis-original-hit-rate	paper/figures/fig26a.pdf	backbone-original-themis-sndlib-sram-hit-rate.pdf	scripts/ns3/backbone/plot.py
+mawi-trace	26	b	21	原始 Themis · 平均和最差端口的片上出队命中率	fig:appendix:themis-original-hit-rate	paper/figures/fig26b.pdf	backbone-original-themis-mawi-sram-hit-rate.pdf	scripts/ns3/backbone/plot.py
+sndlib	27	a	22	Themis 参数扫描 · SNDlib 丢包率	fig:appendix:themis-scene-sndlib	paper/figures/fig27a.pdf	themis-selection-fixed-in0p25-sndlib-loss.pdf	scripts/ns3/backbone/plot.py
+sndlib	27	b	22	Themis 参数扫描 · SNDlib 丢包率	fig:appendix:themis-scene-sndlib	paper/figures/fig27b.pdf	themis-selection-fixed-out8-sndlib-loss.pdf	scripts/ns3/backbone/plot.py
+sndlib	27	c	22	Themis 参数扫描 · SNDlib 丢包率	fig:appendix:themis-scene-sndlib	paper/figures/fig27c.pdf	themis-selection-fixed-ratio32-sndlib-loss.pdf	scripts/ns3/backbone/plot.py
+sndlib	27	d	22	Themis 参数扫描 · SNDlib 丢包率	fig:appendix:themis-scene-sndlib	paper/figures/fig27d.pdf	themis-selection-varying-ratio-sndlib-loss.pdf	scripts/ns3/backbone/plot.py
+mawi-trace	28	a	22	Themis 参数扫描 · MAWI 丢包率	fig:appendix:themis-scene-mawi	paper/figures/fig28a.pdf	themis-selection-fixed-in0p25-mawi-loss.pdf	scripts/ns3/backbone/plot.py
+mawi-trace	28	b	22	Themis 参数扫描 · MAWI 丢包率	fig:appendix:themis-scene-mawi	paper/figures/fig28b.pdf	themis-selection-fixed-out8-mawi-loss.pdf	scripts/ns3/backbone/plot.py
+mawi-trace	28	c	22	Themis 参数扫描 · MAWI 丢包率	fig:appendix:themis-scene-mawi	paper/figures/fig28c.pdf	themis-selection-fixed-ratio32-mawi-loss.pdf	scripts/ns3/backbone/plot.py
+mawi-trace	28	d	22	Themis 参数扫描 · MAWI 丢包率	fig:appendix:themis-scene-mawi	paper/figures/fig28d.pdf	themis-selection-varying-ratio-mawi-loss.pdf	scripts/ns3/backbone/plot.py
+leaf-spine-ai	29	a	22	Themis 参数扫描 · AllToAllv 最大归一化 CCT	fig:appendix:themis-scene-ai	paper/figures/fig29a.pdf	themis-selection-fixed-in0p25-ai64-max-cct.pdf	scripts/ns3/leaf_spine_ai/plot.py
+leaf-spine-ai	29	b	22	Themis 参数扫描 · AllToAllv 最大归一化 CCT	fig:appendix:themis-scene-ai	paper/figures/fig29b.pdf	themis-selection-fixed-out8-ai64-max-cct.pdf	scripts/ns3/leaf_spine_ai/plot.py
+leaf-spine-ai	29	c	22	Themis 参数扫描 · AllToAllv 最大归一化 CCT	fig:appendix:themis-scene-ai	paper/figures/fig29c.pdf	themis-selection-fixed-ratio32-ai64-max-cct.pdf	scripts/ns3/leaf_spine_ai/plot.py
+leaf-spine-ai	29	d	22	Themis 参数扫描 · AllToAllv 最大归一化 CCT	fig:appendix:themis-scene-ai	paper/figures/fig29d.pdf	themis-selection-varying-ratio-ai64-max-cct.pdf	scripts/ns3/leaf_spine_ai/plot.py
+sndlib	30	a	22	原始与选定参数 Themis · 最差端口的片上出队命中率	fig:appendix:themis-selected-hit-rate	paper/figures/fig30a.pdf	backbone-selected-themis-sndlib-sram-hit-rate.pdf	scripts/ns3/backbone/plot.py
+mawi-trace	30	b	22	原始与选定参数 Themis · 最差端口的片上出队命中率	fig:appendix:themis-selected-hit-rate	paper/figures/fig30b.pdf	backbone-selected-themis-mawi-sram-hit-rate.pdf	scripts/ns3/backbone/plot.py
+pathological	31	a	23	四个硬件场景 · 归一化队列发送率和平均端口利用率	fig:appendix:testbed-port-utilization	paper/figures/fig31a.pdf	pathological-port-utilization.pdf	scripts/fpga/pathological/plot.py
+differentiation	31	b	23	四个硬件场景 · 归一化队列发送率和平均端口利用率	fig:appendix:testbed-port-utilization	paper/figures/fig31b.pdf	differentiation-port-utilization.pdf	scripts/fpga/differentiation/plot.py
+granularity	31	c	23	四个硬件场景 · 归一化队列发送率和平均端口利用率	fig:appendix:testbed-port-utilization	paper/figures/fig31c.pdf	granularity-port-utilization.pdf	scripts/fpga/granularity/plot.py
+reactive	31	d	23	四个硬件场景 · 归一化队列发送率和平均端口利用率	fig:appendix:testbed-port-utilization	paper/figures/fig31d.pdf	reactive-port-utilization.pdf	scripts/fpga/reactive/plot.py
+pathological	32	a	24	场景 1 · BBM 各队列的 SRAM 与 DRAM 占用	fig:appendix:pathological-queues	paper/figures/fig32a.pdf	pathological-bbm-per-queue-sram.pdf	scripts/fpga/pathological/plot.py
+pathological	32	b	24	场景 1 · BBM 各队列的 SRAM 与 DRAM 占用	fig:appendix:pathological-queues	paper/figures/fig32b.pdf	pathological-bbm-per-queue-dram.pdf	scripts/fpga/pathological/plot.py
+differentiation	33	a	24	场景 2 · BBM 两个流各自的 SRAM 与 DRAM 占用	fig:appendix:differentiation-queues	paper/figures/fig33a.pdf	differentiation-bbm-queue-1-memory-occupancy.pdf	scripts/fpga/differentiation/plot.py
+differentiation	33	b	24	场景 2 · BBM 两个流各自的 SRAM 与 DRAM 占用	fig:appendix:differentiation-queues	paper/figures/fig33b.pdf	differentiation-bbm-queue-2-memory-occupancy.pdf	scripts/fpga/differentiation/plot.py
+granularity	34	a	24	场景 3 · BBM 三个队列的 SRAM 与 DRAM 占用	fig:appendix:granularity-queues	paper/figures/fig34a.pdf	granularity-bbm-per-queue-sram.pdf	scripts/fpga/granularity/plot.py
+granularity	34	b	24	场景 3 · BBM 三个队列的 SRAM 与 DRAM 占用	fig:appendix:granularity-queues	paper/figures/fig34b.pdf	granularity-bbm-per-queue-dram.pdf	scripts/fpga/granularity/plot.py

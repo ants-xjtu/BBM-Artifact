@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.venv/
+/figures/
+/results/**
+!/results/**/
+!/results/**/.gitkeep
+/hybrid-buffer-paper-figures-and-scripts.zip

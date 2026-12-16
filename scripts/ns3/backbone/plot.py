@@ -1,0 +1,162 @@
+"""Read one backbone workload and draw its loss and hit-rate comparisons."""
+
+import csv
+import math
+
+import matplotlib.pyplot as plt
+
+from scripts.common import plotting as myplot
+from scripts.ns3 import themis
+
+
+LOADS = tuple(range(20, 100, 10))
+SELECTED_THEMIS = themis.key(themis.BASELINE)
+METHODS = {
+    "bbm": "BBM",
+    "dt": "DT-Hybrid",
+    SELECTED_THEMIS: "Themis",
+    "occamy": "Occamy-Hybrid",
+    "pushout": "LQD-Hybrid",
+}
+
+
+def _read(path, methods):
+    """Require one successful result for each plotted point, ignoring unrelated cases."""
+    selected = {}
+    with path.open(newline="", encoding="utf-8-sig") as stream:
+        reader = csv.DictReader(stream)
+        header = reader.fieldnames or []
+        fields = {"drop_rate", "hit_rate_status", "sram_hit_rate", "worst_port_hit_rate"}
+        missing = {"bm", "load_percent", "status", *fields} - set(header)
+        if missing or len(header) != len(set(header)):
+            raise ValueError(f"{path}: duplicate columns or missing fields {sorted(missing)}")
+        for row in reader:
+            bm = row["bm"]
+            if bm not in methods:
+                continue
+            location = f"{path}:{reader.line_num}"
+            try:
+                load = float(row["load_percent"])
+            except (TypeError, ValueError) as error:
+                raise ValueError(f"{location}: invalid load_percent") from error
+            if load not in LOADS:
+                continue
+            key = (bm, load)
+            if key in selected:
+                raise ValueError(f"{location}: duplicate {bm} at {load:g}%")
+            if row["status"] != "OK" or None in row or None in row.values():
+                raise ValueError(f"{location}: incomplete or failed run {bm} at {load:g}%")
+            if "tx_packets" in row and _number(row, "tx_packets", location) <= 0:
+                raise ValueError(f"{location}: no transmitted packets")
+            if bm in ("themis", SELECTED_THEMIS) and row["hit_rate_status"] != "ok":
+                raise ValueError(f"{location}: incomplete hit rates")
+            selected[key] = row
+    for bm in methods:
+        for load in LOADS:
+            if (bm, load) not in selected:
+                raise ValueError(f"{path}: missing {bm} at {load:g}%")
+    return selected
+
+
+def _number(row, field, location):
+    try:
+        value = float(row[field])
+    except ValueError as exc:
+        raise ValueError(f"{location}: invalid {field} for {row['bm']}") from exc
+    if not math.isfinite(value):
+        raise ValueError(f"{location}: nonfinite {field} for {row['bm']}")
+    return value
+
+
+def _percent(row, field, location):
+    value = _number(row, field, location)
+    if not 0 <= value <= 1:
+        raise ValueError(f"{location}: invalid {field} for {row['bm']}")
+    return 100 * value
+
+
+def _main(curves, path):
+    peak = max(max(curves[method]) for method in METHODS)
+    styles = myplot.comparison_line_styles(METHODS, skip_first_color=False)
+    fig, ax = plt.subplots()
+    try:
+        ax.minorticks_on()
+        ax.grid(visible=True, axis="both", which="major", ls=(0, (0.2, 2)), linewidth=2, alpha=0.8)
+        ax.set_xlim(LOADS[0] - 5, LOADS[-1] + 5)
+        ax.set_xticks(LOADS)
+        # Preserve the same scale when the two paper workloads run separately.
+        ax.set_ylim(0, max(22, peak * 1.08))
+        ax.set_ylabel(r"Packet Loss Rate (\%)")
+        ax.set_xlabel(r"Load (\%)")
+        for index, (method, label) in enumerate(METHODS.items()):
+            ax.plot(LOADS, curves[method], label=label, zorder=100, clip_on=False,
+                    **styles[method], **myplot.markerstyles[index])
+        ax.legend()
+        fig.subplots_adjust(left=0.21, right=0.97, bottom=0.19, top=0.96)
+        myplot.savefig(fig, path, facecolor=fig.get_facecolor())
+    finally:
+        plt.close(fig)
+
+
+ABLATION = {
+    "bbm": "DT+Parallel+Proactive+Efficiency (BBM)",
+    "bbm-bandwidth-agnostic": "DT+Parallel+Proactive",
+    "dt-spill": "DT+Parallel",
+    "dt": "DT",
+}
+
+
+def _ablation(curves, path):
+    styles = myplot.comparison_line_styles(ABLATION, skip_first_color=False)
+    plot = myplot.LinePointPlot()
+    try:
+        for method, label in ABLATION.items():
+            plot.plot(LOADS, curves[method], label=label, **styles[method])
+        plot.ax.set_xticks(LOADS, [str(value) for value in LOADS])
+        plot.ax.legend()
+        plot.ax.set_xlabel(r"Load (\%)")
+        plot.ax.set_ylabel(r"Packet Loss Rate (\%)")
+        peak = max(max(curves[method]) for method in ABLATION)
+        plot.ax.set_ylim(0, max(peak * 1.25, 1.0))
+        myplot.compact_line_legend(plot.ax)
+        myplot.savefig(plot.fig, path, fixed_canvas=True)
+    finally:
+        plt.close(plot.fig)
+
+
+def _hit(series, path):
+    styles = myplot.comparison_line_styles(series, skip_first_color=False)
+    chart = myplot.LinePointPlot()
+    try:
+        for label, values in series.items():
+            chart.plot(LOADS, values, label=label, **styles[label])
+        chart.ax.set_xlim(LOADS[0] - 5, LOADS[-1] + 5)
+        chart.ax.set_xticks(LOADS)
+        chart.ax.set_ylim(0, 105)
+        chart.ax.set_yticks(range(0, 101, 20))
+        chart.ax.set_xlabel(r"Load (\%)")
+        chart.ax.set_ylabel(r"On-Chip Hit Rate (\%)")
+        chart.ax.legend()
+        myplot.savefig(chart.fig, path, fixed_canvas=True)
+    finally:
+        plt.close(chart.fig)
+
+
+def render(data, output, workload):
+    path = data / "bm-summary.csv"
+    slug = {"sndlib": "sndlib", "mawi-trace": "mawi"}[workload]
+    methods = set(METHODS) | set(ABLATION) | set(themis.METHODS)
+    rows = _read(path, methods)
+
+    def curve(bm, field):
+        return [_percent(rows[bm, load], field, path) for load in LOADS]
+
+    loss = {bm: curve(bm, "drop_rate") for bm in methods}
+    _main(loss, output / f"backbone-{slug}-packet-loss.pdf")
+    _ablation(loss, output / f"ablation-{slug}-packet-loss.pdf")
+    worst = curve("themis", "worst_port_hit_rate")
+    _hit({"Average": curve("themis", "sram_hit_rate"), "Worst port": worst},
+         output / f"backbone-original-themis-{slug}-sram-hit-rate.pdf")
+    _hit({"Original Themis": worst, "Themis-sbm (8/0.25)": curve(SELECTED_THEMIS, "worst_port_hit_rate")},
+         output / f"backbone-selected-themis-{slug}-sram-hit-rate.pdf")
+    themis.render_sweep(loss, LOADS, f"{slug}-loss", output)

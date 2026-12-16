@@ -1,0 +1,4 @@
+[submodule "ns3"]
+	path = ns3
+	url = git@github.com:ants-xjtu/BBM-ns3-hybrid-buffer.git
+	branch = nsdi27-artifacts
