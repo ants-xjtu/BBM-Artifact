@@ -1,67 +1,101 @@
 # BBM Artifact
 
-按实验场景运行 ns-3、生成汇总表并重绘论文图。论文原图和面板对应关系见[图表索引](paper/FIGURES.md)。
+This repository contains the scripts and data for evaluating BBM and other switch buffer management policies. You can redraw the paper's simulation figures from archived results, run new ns-3 experiments, or compare simulations with FPGA measurements.
 
-## 快速重绘
+The [figure index](paper/FIGURES.md) links each paper panel to its reference PDF and plotting script. The [data guide](paper/README.md) describes the CSV files, metrics, and known differences from the paper.
 
-在仓库根目录执行。建议使用 Python 3.12。绘图需要 LaTeX 和 dvipng，Ubuntu 可安装 `texlive-latex-extra`、`texlive-fonts-recommended`、`cm-super` 和 `dvipng`。仅使用归档数据时无需初始化 ns-3 子模块。
+## Reproduce the ns-3 figures
+
+The archived summaries in [paper/data/](paper/data/) are enough to redraw **24 panels across nine figures** (Figures 14–17 and 26–30). You can skip the ns-3 submodule for this step.
+
+Use Python 3.12 with LaTeX and `dvipng`. On Ubuntu, install the system dependencies with the following command.
+
+```bash
+sudo apt install python3-venv texlive-latex-extra texlive-fonts-recommended cm-super dvipng
+```
+
+Run these commands from the repository root.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-python plot.py --list
 python plot.py ns3 --data-dir paper/data --output-dir figures/paper
 ```
 
-最后一条命令生成 24 份 PDF，覆盖 9 张纯 ns-3 实验图。归档含交叉验证的仿真汇总，目前没有 FPGA 实测数据。FPGA 和交叉验证绘图需要另行提供硬件记录，详见[输入目录和字段](paper/README.md)。
+Look for 24 PDFs in `figures/paper/`. For example, compare `figures/paper/fig14a.pdf` with the [original Figure 14(a)](paper/figures/fig14a.pdf). The archive also includes the simulation results for Figures 24 and 25. Those comparisons and all FPGA figures require hardware measurements that you supply separately.
 
-## 运行实验
+## Plot selected scenarios
 
-[run.py](run.py) 调用子模块的原生运行脚本，原始记录保留在 `ns3/results/`。每个场景结束后，由 `ns3/examples/hybrid-buffer/tools/` 的工具汇总，检查实验覆盖情况后将绘图 CSV 写入 `results/ns3/<场景>/`。硬件采集由 FPGA 实验环境完成。
+[plot.py](plot.py) reads from `results/` and writes to `figures/` by default. Pass one or more scenario names or a group. To use the archive, specify `--data-dir paper/data`. The plotter reads only the selected data directory and reports missing inputs.
 
-子模块使用 SSH 地址，需有 ns-3 和 Ramulator 仓库的读取权限。构建需要 Bash、CMake、Make 和支持 C++20 的编译器，首次配置可能需要下载 Ramulator 依赖。各原生运行脚本会构建自己的目标。
+| Group or scenario | Inputs | PDF panels |
+| --- | --- | ---: |
+| `ns3` (default) | `sndlib`, `mawi-trace`, `leaf-spine-ai` | 24 |
+| `fpga` | `pathological`, `differentiation`, `granularity`, `reactive` | 32 |
+| `crosscheck` | Matching ns-3 summaries and FPGA measurements for BBM and DT | 8 |
+| `all` | All simulation summaries and FPGA measurements | 64 |
 
 ```bash
-git submodule update --init --recursive -- ns3
-(cd ns3 && ./ns3 configure --enable-examples -d optimized --disable-werror)
-python run.py --dry-run all
-python run.py crosscheck -j 2
+python plot.py --list
+python plot.py sndlib leaf-spine-ai --data-dir paper/data --output-dir figures/subset
 ```
 
-`crosscheck` 可独立运行 BBM 和 DT 两次仿真。重绘该场景还需硬件数据。重新运行实验可能复用或覆盖原生脚本已有的记录。已有完整原始记录时，可只重新汇总，无需编译或准备流量输入。
+Once you have the corresponding inputs in `results/`, you can plot local results with any of these commands.
 
 ```bash
-python run.py --process-only ns3 -j 4
-python plot.py ns3
-```
-
-| 场景 | 全新仿真所需输入及参数 |
-| --- | --- |
-| `sndlib` | 在 `ns3/examples/hybrid-buffer/sndlib/directed-brain-1hour-over-375day/` 放置从 `demandMatrix_1min_20120901-0000_brain.xml` 开始的 720 份连续小时矩阵。使用实际文件或挂载目录，原生脚本校验 XML 的真实路径。 |
-| `mawi-trace` | 在 `ns3/examples/hybrid-buffer/star-sim-backbone-tests/traces/50G-400us-400us/prefix-ecmp-8way-timeslice-400us/` 准备 `20%` 至 `90%`、步长 10% 的 8 组预生成 trace。运行时跳过 pcap 转换。 |
-| `leaf-spine-ai` | 脚本生成 AllToAllV 流量，拓扑为 `8x16x8-400g`，每组 64 台主机，消息大小为 32、64、128、256 MB。 |
-| `crosscheck` | 使用内置 `star-sim-motivation-02`，按 5 µs 汇总占用和带宽。 |
-
-外部流量输入和仿真原始记录均未随仓库分发。准备好输入后可执行 `python run.py ns3 -j 4` 运行前三个场景，`python run.py all -j 4` 还会运行交叉验证。也可只传一个或多个场景名。完整实验需要数十 GB 空间，汇总期间还需临时空间。`-j` 控制实验及支持并行的汇总任务数，默认值为 4。
-
-## 使用实际结果绘图
-
-[plot.py](plot.py) 默认从 `results/` 读取，输出至 `figures/`。可选择单个场景、多个场景或场景组。图号只用于对应论文原图和命名输出。每次只读取指定的数据根目录，缺少输入时会报错。
-
-```bash
-python plot.py sndlib leaf-spine-ai
 python plot.py mawi-trace --output-dir figures/mawi
 python plot.py fpga
 python plot.py crosscheck
 python plot.py all
 ```
 
-| 选项 | 绘图范围 |
-| --- | --- |
-| `ns3`（默认） | `sndlib`、`mawi-trace`、`leaf-spine-ai` |
-| `fpga` | `pathological`、`differentiation`、`granularity`、`reactive` |
-| `crosscheck` | 同时读取 `ns3/crosscheck` 和 `fpga/differentiation` |
-| `all` | 以上全部场景，共 64 个面板 |
+Each PDF uses the paper's figure number and panel letter. Choose an output directory outside the input, source, and reference directories. Git ignores generated PDFs under `figures/` and tracks only the directory structure under `results/`.
 
-`results/` 只跟踪目录结构。归档的 CSV、原始 PDF 和新画的 PDF 分别位于 `paper/data/`、`paper/figures/` 和 `figures/`，互不覆盖。
+## Run new simulations
+
+[run.py](run.py) calls the native ns-3 scripts, keeps raw records in `ns3/results/`, and checks experiment coverage before writing the CSV summaries. The full suite needs tens of gigabytes of disk space plus temporary space for processing. Rerunning a scenario can reuse or overwrite existing raw records.
+
+### Set up the simulator
+
+Keep the Python environment active. You need SSH read access to the ns-3 and Ramulator repositories, Bash, CMake, Make, and a C++20 compiler. The first configuration may download additional Ramulator dependencies. Each scenario's runner builds its own targets.
+
+```bash
+git submodule update --init --recursive -- ns3
+(cd ns3 && ./ns3 configure --enable-examples -d optimized --disable-werror)
+python run.py --dry-run all
+```
+
+The dry run prints the simulation and processing commands without executing them. To try a scenario that needs no external traffic files, run the BBM and DT simulations for Figures 24 and 25.
+
+```bash
+python run.py crosscheck -j 2
+```
+
+This runs `star-sim-motivation-02` and summarizes buffer occupancy and memory throughput in 5 µs bins under `results/ns3/crosscheck/`. To plot the comparison, put the corresponding [FPGA captures](paper/README.md#fpga-captures) in `results/fpga/differentiation/bbm/` and `results/fpga/differentiation/dt/`, then run `python plot.py crosscheck`.
+
+### Prepare the three ns-3 workloads
+
+The repository excludes external traffic files and raw simulation records. The paths below are relative to `ns3/examples/hybrid-buffer/`.
+
+- **`sndlib`** uses 720 consecutive hourly matrices in `sndlib/directed-brain-1hour-over-375day/`, starting with `demandMatrix_1min_20120901-0000_brain.xml`. Use regular files or mount the directory there. The runner checks the resolved XML paths.
+- **`mawi-trace`** reads eight sets of precomputed traces from `star-sim-backbone-tests/traces/50G-400us-400us/prefix-ecmp-8way-timeslice-400us/`. Name the load directories `20%`, `30%`, and so on through `90%`. The runner skips packet capture conversion.
+- **`leaf-spine-ai`** generates AllToAllv traffic on the `8x16x8-400g` topology with 64 hosts per group, a skew of 0.8, and message sizes of 32, 64, 128, and 256 MB.
+
+Run all three workloads and plot their summaries from `results/ns3/<scenario>/`.
+
+```bash
+python run.py ns3 -j 4
+python plot.py ns3
+```
+
+You can also pass individual scenario names or use `python run.py all` to include the simulation part of `crosscheck`. The `-j` option sets the number of concurrent jobs for simulations and processing steps that support parallelism. It defaults to four.
+
+### Rebuild summaries from existing runs
+
+If you already have complete raw records in `ns3/results/`, initialize the submodule for its processing tools and skip the build and traffic preparation steps.
+
+```bash
+python run.py --process-only ns3 -j 4
+python plot.py ns3
+```

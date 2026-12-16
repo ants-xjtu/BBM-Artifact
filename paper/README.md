@@ -1,20 +1,26 @@
-# 论文原图与归档数据
+# Paper figures and archived data
 
-[图表索引](FIGURES.md)列出 65 份[参考 PDF](figures/)。图 2 展示硬件规格，仅供参考。其余 24 张实验图共 64 个面板。[panels.tsv](panels.tsv) 中的 `scenario` 指定面板所属场景，`scripts` 指向该场景的绘图入口，`rendered_pdf` 是脚本输出名，`pdf` 是论文原图路径。[plot.py](../plot.py) 按场景调用绘图脚本，再将输出命名为 `fig3a.pdf` 等。
+The [figure index](FIGURES.md) links to all 65 [reference PDFs](figures/). Figure 2 shows hardware specifications and serves as a reference only. The remaining 24 figures contain 64 experimental panels.
 
-## 复现输入
+[panels.tsv](panels.tsv) maps each experimental panel to its scenario (`scenario`), plotting script (`scripts`), output filename (`rendered_pdf`), and reference PDF path (`pdf`). [plot.py](../plot.py) uses this mapping to rename each generated PDF to match the paper, for example, `fig3a.pdf`.
 
-按照[根目录说明](../README.md)配置绘图环境后，在仓库根目录运行以下命令。
+## Quick reproduction
+
+After [setting up the plotting environment](../README.md#reproduce-the-ns-3-figures), run either command from the repository root.
 
 ```bash
 python plot.py ns3 --data-dir paper/data --output-dir figures/paper
 python plot.py sndlib --data-dir paper/data --output-dir figures/sndlib
 ```
 
-[归档数据](data/)与[本地结果](../results/)共用以下结构。当前五份 CSV 来自仓库已有的三组 ns-3 实验记录和单独运行的交叉验证仿真。FPGA 目录预留给实测记录。
+The first command reproduces all 24 ns-3 panels. The second renders the eight SNDlib panels. Use `python plot.py --list` to see all scenarios and groups.
+
+## Data layout
+
+The [archive](data/) contains five CSV files, three for the ns-3 workloads and two for the FPGA comparison. You supply the FPGA captures. The archive (`paper/data/`) and [local results](../results/) share the following layout. All inputs for a plotting command must be under the same data root.
 
 ```text
-<数据根目录>/
+<data-root>/
 ├── ns3/
 │   ├── sndlib/bm-summary.csv
 │   ├── mawi-trace/bm-summary.csv
@@ -23,31 +29,37 @@ python plot.py sndlib --data-dir paper/data --output-dir figures/sndlib
 │       ├── buffer-occupancy.csv
 │       └── memory-throughput.csv
 └── fpga/
-    ├── pathological/<方法>/*.csv
-    ├── differentiation/<方法>/*.csv
-    ├── granularity/<方法>/*.csv
-    └── reactive/<方法>/*.csv
+    ├── pathological/<method>/*.csv
+    ├── differentiation/<method>/*.csv
+    ├── granularity/<method>/*.csv
+    └── reactive/<method>/*.csv
 ```
 
-## ns-3 汇总字段
+## ns-3 summary fields
 
-- 两个骨干网场景各含 27 种方法和 8 个负载，共 216 条记录。按 `bm` 和 `load_percent` 选择数据，读取 `drop_rate`、`sram_hit_rate` 和 `worst_port_hit_rate`。最后一项由上游 `read_port_hit_summary` 读取各负载的 VOQ 表得到，仅为原始 Themis 和 8/0.25 变体导出。
-- AI 场景包含 21 种方法和 4 种消息大小，共 84 条记录。读取 `avg_switch_loss_rate` 和 `worst_switch_loss_rate`。上游 `normalize_cct` 按相同消息大小计算 `avg_jct_over_bbm`、`max_jct_over_bbm` 和 `max_jct_over_themis`。
-- 交叉验证使用 `ns3/crosscheck` 的两张表以及 `fpga/differentiation/{bbm,dt}/` 的硬件记录。占用取每个 5 µs 时间箱的最后一次分配值，带宽取工具导出的 Gbps 值。空白字段表示该时间箱无观测值。
+**Backbone workloads.** Each of the SNDlib and MAWI summaries contains 216 records covering 27 buffer management policies and eight loads from 20% through 90%. The plotter selects rows by `bm` and `load_percent` and reads `drop_rate`, `sram_hit_rate`, and `worst_port_hit_rate`. The `read_port_hit_summary` helper computes the last metric from per-load virtual output queue (VOQ) tables for the original Themis and the 8/0.25 variant only.
 
-## FPGA 实测记录
+**Leaf-spine AI workload.** The 84 records cover 21 policies and four message sizes (32, 64, 128, and 256 MB) for 64-host AllToAllv groups on the `8x16x8-400g` topology. The plotter reads `avg_switch_loss_rate` and `worst_switch_loss_rate` for packet loss. For completion times, `normalize_cct` compares runs of the same message size to compute `avg_jct_over_bbm`, `max_jct_over_bbm`, and `max_jct_over_themis`.
 
-每个方法一个子目录，保留采集端的 CSV 名称，例如 `port.csv`、`total_dropped_pkt.csv`、`sram_usage.csv`、`dram_usage.csv`、`dram_read_throughput.csv` 和 `dram_write_throughput.csv`。队列和带宽面板还需要对应的 VOQ 和吞吐率记录。
+**FPGA comparison.** The two summaries under `ns3/crosscheck/` report the last observed allocation in each 5 µs bin and the corresponding memory bandwidth in Gbps. A blank cell indicates a missing observation. A zero indicates a measured value.
 
-| 场景 | 方法子目录 |
+## FPGA captures
+
+For the four FPGA scenarios, put each method's captures in its own directory under `fpga/<scenario>/`. Keep the original filenames, including `port.csv`, `total_dropped_pkt.csv`, `sram_usage.csv`, `dram_usage.csv`, `dram_read_throughput.csv`, and `dram_write_throughput.csv`. Queue and flow panels can also require `voq_len.csv` and other VOQ or throughput traces. The links below lead to each scenario's plotting script.
+
+| Scenario | Method directories |
 | --- | --- |
-| [pathological](../scripts/fpga/pathological/plot.py) | `bbm`、`dt`、`dt-2d2s` |
-| [differentiation](../scripts/fpga/differentiation/plot.py) | `bbm`、`dt`、`small_dram`、`large_dram` |
-| [granularity](../scripts/fpga/granularity/plot.py) | `bbm`、`dt`、`dt-1d2s`、`dt-2d1s`、`route-admin` |
-| [reactive](../scripts/fpga/reactive/plot.py) | `bbm`、`dt`、`dt-2d` |
+| [pathological](../scripts/fpga/pathological/plot.py) | `bbm`, `dt`, `dt-2d2s` |
+| [differentiation](../scripts/fpga/differentiation/plot.py) | `bbm`, `dt`, `small_dram`, `large_dram` |
+| [granularity](../scripts/fpga/granularity/plot.py) | `bbm`, `dt`, `dt-1d2s`, `dt-2d1s`, `route-admin` |
+| [reactive](../scripts/fpga/reactive/plot.py) | `bbm`, `dt`, `dt-2d` |
 
-## 与参考图对照
+For [`crosscheck`](../scripts/crosscheck/plot.py), put the BBM and DT captures in `fpga/differentiation/bbm/` and `fpga/differentiation/dt/`, respectively. Each directory must contain `sram_usage.csv`, `dram_usage.csv`, `dram_read_throughput.csv`, and `dram_write_throughput.csv` covering the 300 µs comparison window.
 
-当前 ns-3 工具对 Themis 使用 `1 − DRAM 出队数 / SRAM 出队数`，原归档绘图脚本使用 `SRAM 出队数 / (SRAM 出队数 + DRAM 出队数)`，命中率可能有差异。交叉验证的分箱曲线也可能与原始逐事件曲线不同。原归档注明，图 3(a)、4(a) 标注的迁移时间为 35 µs，作者用场景 1 数据重绘得到 29 µs。
+## Reproducibility notes
 
-共用配色、标记和填充由 [styles.py](../scripts/common/styles.py) 管理，字体和线宽见 [paper.mplstyle](../scripts/common/paper.mplstyle)，图例、对齐和 PDF 导出见 [plotting.py](../scripts/common/plotting.py)。
+The current ns-3 processing computes the Themis hit rate as `1 - DRAM dequeues / SRAM dequeues`. The archived plotting code used `SRAM dequeues / (SRAM dequeues + DRAM dequeues)`, so hit-rate panels can differ between the two versions.
+
+The 5 µs bins in Figures 24 and 25 can produce different curves from the original event traces. The archive also notes that Figures 3(a) and 4(a) mark a migration time of 35 µs. The authors measured 29 µs when they replotted the Scenario 1 data.
+
+Shared colors, markers, and fills are defined in [styles.py](../scripts/common/styles.py). Font and line-width settings are in [paper.mplstyle](../scripts/common/paper.mplstyle). Legend placement, panel alignment, and PDF export are handled by [plotting.py](../scripts/common/plotting.py).
