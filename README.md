@@ -54,7 +54,16 @@ Each PDF uses the paper's figure number and panel letter. Choose an output direc
 
 ## Run new simulations
 
-[run.py](run.py) calls the native ns-3 scripts, keeps raw records in `ns3/results/`, and checks experiment coverage before writing the CSV summaries. The full suite needs tens of gigabytes of disk space plus temporary space for processing. Rerunning a scenario can reuse or overwrite existing raw records.
+[run.py](run.py) runs each scenario in two steps. First, the native ns-3 shell script runs the simulations and saves raw records under `ns3/results/`. Then the corresponding tool in `ns3/examples/hybrid-buffer/tools/` writes the plotting CSVs directly to the directory passed with `--output-dir`. The `--paper-summary` option selects the fields and files used by the paper.
+
+| Scenario | Summary tool | Output directory |
+| --- | --- | --- |
+| `sndlib` | `process_backbone_summary_data.py` | `results/ns3/sndlib/` |
+| `mawi-trace` | `process_backbone_summary_data.py` | `results/ns3/mawi-trace/` |
+| `leaf-spine-ai` | `summarize_leaf_spine_ai_workload.py` | `results/ns3/leaf-spine-ai/` |
+| `crosscheck` | `plot_motivation_summary.py` | `results/crosscheck/ns3/` |
+
+The full suite needs tens of gigabytes of disk space. Rerunning a scenario can reuse or overwrite existing raw records.
 
 ### Set up the simulator
 
@@ -93,7 +102,7 @@ You can also pass individual scenario names or use `python run.py all` to includ
 
 ### Rebuild summaries from existing runs
 
-If you already have complete raw records in `ns3/results/`, initialize the submodule for its processing tools and skip the build and traffic preparation steps.
+If you already have raw records in `ns3/results/`, use `--process-only` to run just the summary tools. After updating the artifact, run `git submodule update --init --recursive -- ns3` to use the matching tool versions.
 
 ```bash
 python run.py --process-only ns3 -j 4

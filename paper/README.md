@@ -41,7 +41,7 @@ The [archive](data/) contains five CSV files, three for the ns-3 workloads and t
 
 ## ns-3 summary fields
 
-**Backbone workloads.** Each of the SNDlib and MAWI summaries contains 216 records covering 27 buffer management policies and eight loads from 20% through 90%. The plotter selects rows by `bm` and `load_percent` and reads `drop_rate`, `sram_hit_rate`, and `worst_port_hit_rate`. The `read_port_hit_summary` helper computes the last metric from per-load virtual output queue (VOQ) tables for the original Themis and the 8/0.25 variant only.
+**Backbone workloads.** Each of the SNDlib and MAWI summaries contains 216 records covering 27 buffer management policies and eight loads from 20% through 90%. The plotter selects rows by `bm` and `load_percent` and reads `drop_rate`, `sram_hit_rate`, and `worst_port_hit_rate`. The ns-3 tool computes the last metric from virtual output queue (VOQ) counters for the original Themis and the 8/0.25 variant only.
 
 **Leaf-spine AI workload.** The 84 records cover 21 policies and four message sizes (32, 64, 128, and 256 MB) for 64-host AllToAllv groups on the `8x16x8-400g` topology. The plotter reads `avg_switch_loss_rate` and `worst_switch_loss_rate` for packet loss. For completion times, `normalize_cct` compares runs of the same message size to compute `avg_jct_over_bbm`, `max_jct_over_bbm`, and `max_jct_over_themis`.
 

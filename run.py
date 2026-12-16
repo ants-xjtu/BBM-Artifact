@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""Run the paper's ns-3 scenarios and publish plot-ready summaries."""
+"""Run ns-3 scenarios and invoke the ns-3 tools to write their summaries."""
 
 import argparse
-import csv
 from pathlib import Path
 import shlex
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parent
 NS3 = ROOT / "ns3"
@@ -34,8 +32,6 @@ GROUPS = {"ns3": NS3_SCENES, "all": SCENARIOS}
 THEMIS = ["themis", *(f"themis-sbm-o{o}-i{i}" for o in (2, 4, 8, 16)
                       for i in ("0p125", "0p25", "0p5", "1"))]
 METHODS = ["bbm", "dt", "occamy", "pushout", *THEMIS]
-BACKBONE_METHODS = [*METHODS, "dt-spill", "dt-bandwidth-aware", "dt-proactive",
-                    "bbm-reactive", "bbm-pushout", "bbm-bandwidth-agnostic"]
 LOADS = range(20, 100, 10)
 SIZES = (32, 64, 128, 256)
 
@@ -72,7 +68,8 @@ def simulation(scene, jobs):
             "--step-load-percent", "10", *common]
 
 
-def processing(scene, jobs, output):
+def processing(scene, jobs):
+    output = RESULTS / "crosscheck/ns3" if scene == "crosscheck" else RESULTS / "ns3" / scene
     if scene in BACKBONE_CASES:
         flags = (["--segment-us", "400", "--input-bin-us", "400", "--link-gbps", "50",
                   "--port-count", "128", "--test-name", "star-sim-backbone-trace"]
@@ -87,83 +84,7 @@ def processing(scene, jobs, output):
         tool = "plot_motivation_summary.py"
         args = ["--scenario-dir", MOTIVATION, "--test-prefix", "star-sim-test-05",
                 "--bms", "bbm dt", "--bin-us", "5"]
-    return [sys.executable, TOOLS / tool, *args, "--output-dir", output]
-
-
-def read_table(path):
-    with path.open(encoding="utf-8-sig", newline="") as stream:
-        rows = list(csv.DictReader(stream))
-    if not rows or any(row.get("status") != "OK" or None in row or None in row.values() for row in rows):
-        raise ValueError(f"{path}: empty summary or unsuccessful runs")
-    return rows
-
-
-def check_cases(cases, expected):
-    # A tool can exit successfully even when a whole load or policy is absent.
-    missing = expected.difference(cases)
-    if missing:
-        raise ValueError(f"Missing {len(missing)} experiment cases, including {min(missing)}")
-    if len(set(cases)) != len(cases):
-        raise ValueError("Duplicate experiment cases in summary")
-
-
-def write_table(path, rows):
-    with path.open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=rows[0], lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
-
-
-def publish_backbone(source, stage):
-    from voq_hit_rate_summary import read_port_hit_summary
-
-    rows = read_table(source / "across-load/bm-summary.csv")
-    check_cases([(float(r["load_percent"]), r["bm"]) for r in rows],
-                {(load, bm) for load in LOADS for bm in BACKBONE_METHODS})
-    for row in rows:
-        row["worst_port_hit_rate"] = ""
-        if row["bm"] not in ("themis", "themis-sbm-o8-i0p25"):
-            continue
-        label = row["load_label"]
-        if not label or Path(label).name != label or label in {".", ".."}:
-            raise ValueError(f"Invalid load label {label!r}")
-        path = source / "by-load" / label / "voq-hit-rate-summary.csv"
-        if row["hit_rate_status"] != "ok":
-            raise ValueError(f"{path}: incomplete hit rates for {row['bm']}")
-        ports = read_port_hit_summary(path, row["bm"])
-        for field in ("sram_unique_dequeue_pkts", "dram_unique_dequeue_pkts", "observed_voq_count"):
-            if int(row[field]) != getattr(ports, field):
-                raise ValueError(f"{path}: inconsistent {field} for {row['bm']}")
-        row["worst_port_hit_rate"] = ports.worst_port_hit_rate
-    write_table(stage / "bm-summary.csv", rows)
-
-
-def publish_ai(source, stage):
-    from summarize_leaf_spine_ai_workload import WORKLOAD_SUMMARY, normalize_cct
-
-    rows = read_table(source / WORKLOAD_SUMMARY)
-    cases = [(int(r["group_size"]), int(r["message_size_mb"]), r["bm"]) for r in rows]
-    check_cases(cases, {(64, size, bm) for size in SIZES for bm in METHODS})
-    for field, baseline, column in (("avg_jct_ns", "bbm", "avg_jct_over_bbm"),
-                                    ("max_jct_ns", "bbm", "max_jct_over_bbm"),
-                                    ("max_jct_ns", "themis", "max_jct_over_themis")):
-        values = normalize_cct(((*key, float(r[field])) for key, r in zip(cases, rows)), baseline)
-        for key, row in zip(cases, rows):
-            row[column] = values[key]
-    write_table(stage / WORKLOAD_SUMMARY, rows)
-
-
-def publish_crosscheck(source, stage):
-    for name, metrics in (("buffer-occupancy.csv", ("sram_allocated_bytes", "dram_allocated_bytes")),
-                          ("memory-throughput.csv", ("dram_read_gbps", "dram_write_gbps"))):
-        with (source / name).open(encoding="utf-8-sig", newline="") as stream:
-            rows = list(csv.DictReader(stream))
-        for bm in ("bbm", "dt"):
-            for metric in metrics:
-                field = f"{bm}_{metric}"
-                if not any(row.get(field) for row in rows):
-                    raise ValueError(f"{name}: no samples for {field}")
-        write_table(stage / name, rows)
+    return [sys.executable, TOOLS / tool, *args, "--paper-summary", "--output-dir", output]
 
 
 def execute(command, dry_run):
@@ -171,32 +92,6 @@ def execute(command, dry_run):
     print("+", shlex.join(args), flush=True)
     if not dry_run:
         subprocess.run(args, cwd=NS3, check=True)
-
-
-def run(scene, args):
-    dest = RESULTS / "crosscheck/ns3" if scene == "crosscheck" else RESULTS / "ns3" / scene
-    if not args.process_only:
-        execute(simulation(scene, args.jobs), args.dry_run)
-    if args.dry_run:
-        execute(processing(scene, args.jobs, "<temporary summary directory>"), True)
-        print(f"Publish to {dest}")
-        return
-    # The upstream backbone tables include large time series. Retain only the
-    # compact inputs needed by the paper, without changing the original runs.
-    dest.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(prefix=".summary-", dir=dest) as temp:
-        stage = Path(temp)
-        source = stage / "native"
-        execute(processing(scene, args.jobs, source), False)
-        if scene in BACKBONE_CASES:
-            publish_backbone(source, stage)
-        elif scene == "leaf-spine-ai":
-            publish_ai(source, stage)
-        else:
-            publish_crosscheck(source, stage)
-        for path in stage.glob("*.csv"):
-            path.replace(dest / path.name)
-            print(f"Published {dest / path.name}", flush=True)
 
 
 def main():
@@ -212,12 +107,13 @@ def main():
         parser.error("--jobs must be positive")
     if not args.dry_run and not TOOLS.is_dir():
         parser.error("Initialize the simulator with git submodule update --init --recursive -- ns3")
-    sys.path.insert(0, str(TOOLS))
     try:
         scenes = (scene for name in args.scenarios for scene in GROUPS.get(name, (name,)))
         for scene in dict.fromkeys(scenes):
-            run(scene, args)
-    except (OSError, ValueError, ImportError, KeyError, subprocess.CalledProcessError) as exc:
+            if not args.process_only:
+                execute(simulation(scene, args.jobs), args.dry_run)
+            execute(processing(scene, args.jobs), args.dry_run)
+    except (OSError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"run.py: {exc}\n")
 
 
