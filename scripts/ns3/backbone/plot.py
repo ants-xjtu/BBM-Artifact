@@ -1,4 +1,4 @@
-"""Read one backbone workload and draw its loss and hit-rate comparisons."""
+"""Draw loss and hit-rate comparisons for the selected backbone workloads."""
 
 import csv
 import math
@@ -125,8 +125,7 @@ def _percent(row, field, location):
     return 100 * value
 
 
-def _main(curves, path):
-    peak = max(max(curves[method]) for method in METHODS)
+def _main(curves, path, upper):
     styles = myplot.comparison_line_styles(METHODS, skip_first_color=False)
     fig, ax = plt.subplots()
     try:
@@ -134,8 +133,8 @@ def _main(curves, path):
         ax.grid(visible=True, axis="both", which="major", ls=(0, (0.2, 2)), linewidth=2, alpha=0.8)
         ax.set_xlim(LOADS[0] - 5, LOADS[-1] + 5)
         ax.set_xticks(LOADS)
-        # Preserve the same scale when the two paper workloads run separately.
-        ax.set_ylim(0, max(22, peak * 1.08))
+        ax.set_ylim(0, upper)
+        myplot.comparison_y_ticks(ax, nbins=5)
         ax.set_ylabel(r"Packet Loss Rate (\%)")
         ax.set_xlabel(r"Load (\%)")
         for index, (method, label) in enumerate(METHODS.items()):
@@ -168,6 +167,7 @@ def _ablation(curves, path):
         plot.ax.set_ylabel(r"Packet Loss Rate (\%)")
         peak = max(max(curves[method]) for method in ABLATION)
         plot.ax.set_ylim(0, max(peak * 1.25, 1.0))
+        myplot.comparison_y_ticks(plot.ax)
         myplot.compact_line_legend(plot.ax)
         myplot.savefig(plot.fig, path, fixed_canvas=True)
     finally:
@@ -192,9 +192,8 @@ def _hit(series, path):
         plt.close(chart.fig)
 
 
-def render(data, output, workload):
+def _load_workload(data):
     across = data / "across-load" / "bm-summary.csv"
-    slug = {"sndlib": "sndlib", "mawi-trace": "mawi"}[workload]
     methods = set(METHODS) | set(ABLATION) | set(themis.METHODS)
     rows = _read(across, methods)
     worst = _worst_port_curves(rows, data / "by-load")
@@ -203,10 +202,20 @@ def render(data, output, workload):
         return [_percent(rows[bm, load], field, across) for load in LOADS]
 
     loss = {bm: curve(bm, "drop_rate") for bm in methods}
-    _main(loss, output / f"backbone-{slug}-packet-loss.pdf")
-    _ablation(loss, output / f"ablation-{slug}-packet-loss.pdf")
-    _hit({"Average": curve(themis.ORIGINAL, "sram_hit_rate"), "Worst port": worst[themis.ORIGINAL]},
-         output / f"backbone-original-themis-{slug}-sram-hit-rate.pdf")
-    _hit({"Original Themis": worst[themis.ORIGINAL], "Themis-sbm (8/0.25)": worst[SELECTED_THEMIS]},
-         output / f"backbone-selected-themis-{slug}-sram-hit-rate.pdf")
-    themis.render_sweep(loss, LOADS, f"{slug}-loss", output)
+    return loss, curve(themis.ORIGINAL, "sram_hit_rate"), worst
+
+
+def render(data, output, workloads):
+    """Share the main loss axis across the workloads in this invocation."""
+    slugs = {"sndlib": "sndlib", "mawi-trace": "mawi"}
+    datasets = {slugs[name]: _load_workload(data / name) for name in workloads}
+    peak = max(max(loss[bm]) for loss, _, _ in datasets.values() for bm in METHODS)
+    upper = peak * 1.08 if peak > 0 else 1.0
+    for slug, (loss, average, worst) in datasets.items():
+        _main(loss, output / f"backbone-{slug}-packet-loss.pdf", upper)
+        _ablation(loss, output / f"ablation-{slug}-packet-loss.pdf")
+        _hit({"Average": average, "Worst port": worst[themis.ORIGINAL]},
+             output / f"backbone-original-themis-{slug}-sram-hit-rate.pdf")
+        _hit({"Original Themis": worst[themis.ORIGINAL], "Themis-sbm (8/0.25)": worst[SELECTED_THEMIS]},
+             output / f"backbone-selected-themis-{slug}-sram-hit-rate.pdf")
+        themis.render_sweep(loss, LOADS, f"{slug}-loss", output)

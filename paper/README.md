@@ -68,6 +68,8 @@ For [`crosscheck`](../scripts/crosscheck/plot.py), put the BBM and DT captures i
 
 ## Reproducibility notes
 
+The archived backbone summaries differ from the data shown in the reference PDFs. To compare the two panels of Figure 14 on a shared y-axis, plot `sndlib` and `mawi-trace` in the same command. The upper limit is 8% above the largest plotted loss rate across the selected workloads. Plotting one workload alone uses only its own peak.
+
 The current ns-3 processing computes the Themis hit rate as `1 - DRAM dequeues / SRAM dequeues`. The archived plotting code used `SRAM dequeues / (SRAM dequeues + DRAM dequeues)`, so hit-rate panels can differ between the two versions.
 
 The 5 µs bins in Figures 24 and 25 can produce different curves from the original event traces. The archive also notes that Figures 3(a) and 4(a) mark a migration time of 35 µs. The authors measured 29 µs when they replotted the Scenario 1 data.

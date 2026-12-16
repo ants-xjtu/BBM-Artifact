@@ -83,6 +83,7 @@ def build_figure(values, group, x, metric):
         plot.ax.set_xticks(x, [str(v) for v in x])
     plot.ax.set_xlabel("Message Size (MB)" if ai else r"Load (\%)")
     plot.ax.set_ylabel("Normalized CCT" if ai else r"Packet Loss Rate (\%)")
+    myplot.comparison_y_ticks(plot.ax, nbins=5)
     all_y = [v for pair in pairs for v in values[key(pair)]]
     lower, upper = min(0, min(all_y)), max(all_y)
     span = upper - lower or 1

@@ -43,6 +43,11 @@ def paper_panel(func):
     return render_with_paper_panel
 
 
+def comparison_y_ticks(ax, *, nbins=9):
+    """Keep tick density independent of the font settings active at export."""
+    ax.locator_params(axis="y", nbins=nbins)
+
+
 def wrap_legend_labels(ax, *, width_fraction=1.0):
     """Wrap long additive labels to the shared fixed-canvas plotting width.
 

@@ -9,33 +9,44 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parent
-NS3 = ("sndlib", "mawi-trace", "leaf-spine-ai")
+BACKBONE = ("sndlib", "mawi-trace")
+NS3 = (*BACKBONE, "leaf-spine-ai")
 FPGA = ("pathological", "differentiation", "granularity", "reactive")
 SCENARIOS = (*NS3, *FPGA, "crosscheck")
 GROUPS = {"ns3": NS3, "fpga": FPGA, "all": SCENARIOS}
 
 
-def plot_scenario(scene, data, output):
-    if scene in FPGA:
-        module = import_module(f"scripts.fpga.{scene}.plot")
-        module.render(data / "fpga" / scene, output)
-    elif scene == "crosscheck":
-        from scripts.crosscheck.plot import render
+def plot_scenarios(scenes, data, output):
+    from scripts.common.plotting import paper_panel_context
 
-        render(data / scene, output)
-    elif scene == "leaf-spine-ai":
-        from scripts.ns3.leaf_spine_ai.plot import render
-
-        render(data / "ns3" / scene, output)
-    else:
+    backbone = tuple(scene for scene in scenes if scene in BACKBONE)
+    if backbone:
         from scripts.ns3.backbone.plot import render
 
-        render(data / "ns3" / scene, output, scene)
+        print(f"Plotting {', '.join(backbone)} from {data}", flush=True)
+        with paper_panel_context():
+            render(data / "ns3", output, backbone)
+
+    for scene in scenes:
+        if scene in BACKBONE:
+            continue
+        with paper_panel_context():
+            print(f"Plotting {scene} from {data}", flush=True)
+            if scene in FPGA:
+                module = import_module(f"scripts.fpga.{scene}.plot")
+                module.render(data / "fpga" / scene, output)
+            elif scene == "crosscheck":
+                from scripts.crosscheck.plot import render
+
+                render(data / scene, output)
+            else:
+                from scripts.ns3.leaf_spine_ai.plot import render
+
+                render(data / "ns3" / scene, output)
 
 
 def publish(scenes, data, output):
     os.environ.setdefault("MPLBACKEND", "Agg")
-    from scripts.common.plotting import paper_panel_context
 
     # Paper numbers are output names only. A scenario can supply panels for
     # several figures, and one figure can combine several scenarios.
@@ -44,10 +55,7 @@ def publish(scenes, data, output):
     output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".plots-", dir=output) as tmp:
         stage = Path(tmp)
-        for scene in scenes:
-            print(f"Plotting {scene} from {data}", flush=True)
-            with paper_panel_context():
-                plot_scenario(scene, data, stage)
+        plot_scenarios(scenes, data, stage)
         files = [(stage / Path(row["rendered_pdf"]).name, output / Path(row["pdf"]).name)
                  for row in panels]
         expected = {source for source, _ in files}

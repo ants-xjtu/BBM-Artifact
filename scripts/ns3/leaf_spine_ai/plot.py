@@ -100,6 +100,7 @@ def _bar(values, ylabel, output):
         chart.plot(xlabels=[str(size) for size in MESSAGE_SIZES])
         chart.ax.set_xlabel("Message Size (MB)")
         chart.ax.set_ylabel(ylabel)
+        myplot.comparison_y_ticks(chart.ax)
         myplot.inside_bar_comparison_legend(chart.ax)
         myplot.savefig(chart.fig, output, fixed_canvas=True)
     finally:
