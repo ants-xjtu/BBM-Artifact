@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent
 NS3 = ROOT / "ns3"
 TOOLS = NS3 / "examples/hybrid-buffer/tools"
 RAW = NS3 / "results"
-RESULTS = ROOT / "results/ns3"
+RESULTS = ROOT / "results"
 BACKBONE = RAW / "star-sim-backbone"
 SNDLIB = BACKBONE / "sndlib-traffic-matrix"
 MAWI = BACKBONE / "mawi-trace"
@@ -174,7 +174,7 @@ def execute(command, dry_run):
 
 
 def run(scene, args):
-    dest = RESULTS / scene
+    dest = RESULTS / "crosscheck/ns3" if scene == "crosscheck" else RESULTS / "ns3" / scene
     if not args.process_only:
         execute(simulation(scene, args.jobs), args.dry_run)
     if args.dry_run:

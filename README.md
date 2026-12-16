@@ -72,7 +72,7 @@ The dry run prints the simulation and processing commands without executing them
 python run.py crosscheck -j 2
 ```
 
-This runs `star-sim-motivation-02` and summarizes buffer occupancy and memory throughput in 5 µs bins under `results/ns3/crosscheck/`. To plot the comparison, put the corresponding [FPGA captures](paper/README.md#fpga-captures) in `results/fpga/differentiation/bbm/` and `results/fpga/differentiation/dt/`, then run `python plot.py crosscheck`.
+This runs `star-sim-motivation-02` and summarizes buffer occupancy and memory throughput in 5 µs bins under `results/crosscheck/ns3/`. To plot the comparison, put the corresponding [FPGA captures](paper/README.md#fpga-captures) in `results/crosscheck/fpga/bbm/` and `results/crosscheck/fpga/dt/`, then run `python plot.py crosscheck`.
 
 ### Prepare the three ns-3 workloads
 

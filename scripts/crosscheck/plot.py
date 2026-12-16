@@ -10,13 +10,13 @@ from scripts.crosscheck.config import (
 )
 
 
-def render(fpga_dir, ns3_dir, output_dir):
+def render(data_dir, output_dir):
     config = CROSSCHECK_CONFIG
     window_us = config["window_us"]
     prefix = config["name"]
-    output_dir = Path(output_dir)
+    data_dir, output_dir = Path(data_dir), Path(output_dir)
     datasets = reader.load_comparison(
-        fpga_dir, ns3_dir, CROSSCHECK_METHODS, window_us, config["bin_us"])
+        data_dir / "fpga", data_dir / "ns3", CROSSCHECK_METHODS, window_us, config["bin_us"])
     output_dir.mkdir(parents=True, exist_ok=True)
     styles = myplot.comparison_line_styles(('hw', 'sw'), skip_first_color=False)
     limits = {}

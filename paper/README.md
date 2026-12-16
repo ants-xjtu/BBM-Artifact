@@ -24,15 +24,19 @@ The [archive](data/) contains five CSV files, three for the ns-3 workloads and t
 ├── ns3/
 │   ├── sndlib/bm-summary.csv
 │   ├── mawi-trace/bm-summary.csv
-│   ├── leaf-spine-ai/ai-workload-summary.csv
-│   └── crosscheck/
-│       ├── buffer-occupancy.csv
-│       └── memory-throughput.csv
-└── fpga/
-    ├── pathological/<method>/*.csv
-    ├── differentiation/<method>/*.csv
-    ├── granularity/<method>/*.csv
-    └── reactive/<method>/*.csv
+│   └── leaf-spine-ai/ai-workload-summary.csv
+├── fpga/
+│   ├── pathological/<method>/*.csv
+│   ├── differentiation/<method>/*.csv
+│   ├── granularity/<method>/*.csv
+│   └── reactive/<method>/*.csv
+└── crosscheck/
+    ├── ns3/
+    │   ├── buffer-occupancy.csv
+    │   └── memory-throughput.csv
+    └── fpga/
+        ├── bbm/*.csv
+        └── dt/*.csv
 ```
 
 ## ns-3 summary fields
@@ -41,7 +45,7 @@ The [archive](data/) contains five CSV files, three for the ns-3 workloads and t
 
 **Leaf-spine AI workload.** The 84 records cover 21 policies and four message sizes (32, 64, 128, and 256 MB) for 64-host AllToAllv groups on the `8x16x8-400g` topology. The plotter reads `avg_switch_loss_rate` and `worst_switch_loss_rate` for packet loss. For completion times, `normalize_cct` compares runs of the same message size to compute `avg_jct_over_bbm`, `max_jct_over_bbm`, and `max_jct_over_themis`.
 
-**FPGA comparison.** The two summaries under `ns3/crosscheck/` report the last observed allocation in each 5 µs bin and the corresponding memory bandwidth in Gbps. A blank cell indicates a missing observation. A zero indicates a measured value.
+**FPGA comparison.** The two summaries under `crosscheck/ns3/` report the last observed allocation in each 5 µs bin and the corresponding memory bandwidth in Gbps. A blank cell indicates a missing observation. A zero indicates a measured value.
 
 ## FPGA captures
 
@@ -54,7 +58,7 @@ For the four FPGA scenarios, put each method's captures in its own directory und
 | [granularity](../scripts/fpga/granularity/plot.py) | `bbm`, `dt`, `dt-1d2s`, `dt-2d1s`, `route-admin` |
 | [reactive](../scripts/fpga/reactive/plot.py) | `bbm`, `dt`, `dt-2d` |
 
-For [`crosscheck`](../scripts/crosscheck/plot.py), put the BBM and DT captures in `fpga/differentiation/bbm/` and `fpga/differentiation/dt/`, respectively. Each directory must contain `sram_usage.csv`, `dram_usage.csv`, `dram_read_throughput.csv`, and `dram_write_throughput.csv` covering the 300 µs comparison window.
+For [`crosscheck`](../scripts/crosscheck/plot.py), put the BBM and DT captures in `crosscheck/fpga/bbm/` and `crosscheck/fpga/dt/`, respectively. Each directory must contain `sram_usage.csv`, `dram_usage.csv`, `dram_read_throughput.csv`, and `dram_write_throughput.csv` covering the 300 µs comparison window.
 
 ## Reproducibility notes
 

@@ -22,7 +22,7 @@ def plot_scenario(scene, data, output):
     elif scene == "crosscheck":
         from scripts.crosscheck.plot import render
 
-        render(data / "fpga/differentiation", data / "ns3/crosscheck", output)
+        render(data / scene, output)
     elif scene == "leaf-spine-ai":
         from scripts.ns3.leaf_spine_ai.plot import render
 
@@ -72,7 +72,7 @@ def main():
     if args.list:
         print("ns3       ", *NS3)
         print("fpga      ", *FPGA)
-        print("crosscheck  requires ns3/crosscheck and fpga/differentiation")
+        print("crosscheck  requires crosscheck/ns3 and crosscheck/fpga/{bbm,dt}")
         print("all         ns3, fpga and crosscheck")
         return
     scenes = []
