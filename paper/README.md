@@ -6,16 +6,15 @@ The [figure index](FIGURES.md) links to all 65 [reference PDFs](figures/). Figur
 
 ## Quick reproduction
 
-After [setting up the plotting environment](../README.md#reproduce-the-ns-3-figures), run either command from the repository root.
+After [setting up the plotting environment](../README.md#reproduce-the-ns-3-figures), run this command from the repository root.
 
 ```bash
-python plot.py ns3 --quick-start
-python plot.py sndlib --quick-start
+python plot.py --case all --quick-start
 ```
 
-Both commands read archived summaries from `paper/data/` and write to `figures/paper/`. The first writes all 24 ns-3 panels. The second writes the eight SNDlib panels. Use `python plot.py --list` to see all scenarios and groups.
+The command reads archived summaries from `paper/data/` and writes to `figures/paper/`. The supplied archive has no FPGA captures, so it writes 24 ns-3 panels. With captures for all four FPGA cases, it writes 56 panels. Use `python plot.py --list` to see the available cases.
 
-After rerunning simulations, use `python plot.py ns3 --reproduce` to read `results/` and write to `figures/`. This is the default mode.
+To plot one case after rerunning it, use a command such as `python plot.py --case sndlib --reproduce`. This reads `results/` and writes to `figures/`.
 
 ## Data layout
 
@@ -36,7 +35,7 @@ The [archive](data/) includes the native ns-3 summary tables needed by the plott
 │   ├── differentiation/<method>/*.csv
 │   ├── granularity/<method>/*.csv
 │   └── reactive/<method>/*.csv
-└── crosscheck/
+└── crosscheck/              # Archived inputs for Figures 24 and 25
     ├── ns3/
     │   ├── buffer-occupancy.csv
     │   └── memory-throughput.csv
@@ -53,27 +52,27 @@ For the original Themis and its 8/0.25 variant, the plotter sums `sram_unique_de
 
 **Leaf-spine AI workload.** The 84 records cover 21 policies and four message sizes (32, 64, 128, and 256 MB) for 64-host AllToAllv groups on the `8x16x8-400g` topology. The [AI plotter](../scripts/ns3/leaf_spine_ai/plot.py) reads `avg_switch_loss_rate` and `worst_switch_loss_rate` for packet loss. For each message size, it divides `avg_jct_ns` and `max_jct_ns` by the matching BBM values for Figure 15. Figure 29 uses the original Themis maximum as the denominator.
 
-**FPGA comparison.** The two summaries under `crosscheck/ns3/` report the last observed allocation in each 5 µs bin and the corresponding memory bandwidth in Gbps. A blank cell indicates a missing observation. A zero indicates a measured value.
+The archived `crosscheck/` tables support Figures 24 and 25. They are retained as reference data and are not selected by the current command-line cases.
 
 ## FPGA captures
 
-For the four FPGA scenarios, put each method's captures in its own directory under `fpga/<scenario>/`. Keep the original filenames, including `port.csv`, `total_dropped_pkt.csv`, `sram_usage.csv`, `dram_usage.csv`, `dram_read_throughput.csv`, and `dram_write_throughput.csv`. Queue and flow panels can also require `voq_len.csv` and other VOQ or throughput traces. The links below lead to each scenario's plotting script.
+For the four FPGA scenarios, put each method's captures in its own directory under `fpga/<scenario>/`. Keep the original filenames, including `port.csv`, `total_dropped_pkt.csv`, `sram_usage.csv`, `dram_usage.csv`, `dram_read_throughput.csv`, and `dram_write_throughput.csv`. Queue and flow panels can also require `voq_len.csv` and other VOQ or throughput traces. The `motivation-*` CLI names map to these existing capture directories.
 
 | Scenario | Method directories |
 | --- | --- |
-| [pathological](../scripts/fpga/pathological/plot.py) | `bbm`, `dt`, `dt-2d2s` |
-| [differentiation](../scripts/fpga/differentiation/plot.py) | `bbm`, `dt`, `small_dram`, `large_dram` |
-| [granularity](../scripts/fpga/granularity/plot.py) | `bbm`, `dt`, `dt-1d2s`, `dt-2d1s`, `route-admin` |
-| [reactive](../scripts/fpga/reactive/plot.py) | `bbm`, `dt`, `dt-2d` |
+| `motivation-1` → [pathological](../scripts/fpga/pathological/plot.py) | `bbm`, `dt`, `dt-2d2s` |
+| `motivation-2` → [differentiation](../scripts/fpga/differentiation/plot.py) | `bbm`, `dt`, `small_dram`, `large_dram` |
+| `motivation-3` → [granularity](../scripts/fpga/granularity/plot.py) | `bbm`, `dt`, `dt-1d2s`, `dt-2d1s`, `route-admin` |
+| `motivation-4` → [reactive](../scripts/fpga/reactive/plot.py) | `bbm`, `dt`, `dt-2d` |
 
-For [`crosscheck`](../scripts/crosscheck/plot.py), put the BBM and DT captures in `crosscheck/fpga/bbm/` and `crosscheck/fpga/dt/`, respectively. Each directory must contain `sram_usage.csv`, `dram_usage.csv`, `dram_read_throughput.csv`, and `dram_write_throughput.csv` covering the 300 µs comparison window.
+An explicit `motivation-*` case requires the corresponding captures. `--case all` reports and skips FPGA cases with no capture files. Incomplete captures can still cause an error.
 
 ## Reproducibility notes
 
-The archived backbone summaries differ from the data shown in the reference PDFs. To compare the two panels of Figure 14 on a shared y-axis, plot `sndlib` and `mawi-trace` in the same command. The upper limit is 8% above the largest plotted loss rate across the selected workloads. Plotting one workload alone uses only its own peak.
+The archived backbone summaries differ from the data shown in the reference PDFs. Selecting `--case all` keeps the two panels of Figure 14 on a shared y-axis. The upper limit is 8% above the largest plotted loss rate across MAWI and SNDlib. Plotting one workload alone uses only its own peak.
 
 The current ns-3 processing computes the Themis hit rate as `1 - DRAM dequeues / SRAM dequeues`. The archived plotting code used `SRAM dequeues / (SRAM dequeues + DRAM dequeues)`, so hit-rate panels can differ between the two versions.
 
-The 5 µs bins in Figures 24 and 25 can produce different curves from the original event traces. The archive also notes that Figures 3(a) and 4(a) mark a migration time of 35 µs. The authors measured 29 µs when they replotted the Scenario 1 data.
+The archived 5 µs bins in Figures 24 and 25 can produce different curves from the original event traces. The archive also notes that Figures 3(a) and 4(a) mark a migration time of 35 µs. The authors measured 29 µs when they replotted the Scenario 1 data.
 
 Shared colors, markers, and fills are defined in [styles.py](../scripts/common/styles.py). Font and line-width settings are in [paper.mplstyle](../scripts/common/paper.mplstyle). Legend placement, panel alignment, and PDF export are handled by [plotting.py](../scripts/common/plotting.py).

@@ -1,6 +1,6 @@
 # BBM Artifact
 
-Use this artifact to compare BBM with other switch buffer management policies. The archived data lets you redraw **24 panels across nine figures**. You can also [rerun ns-3](#set-up-ns-3) or [analyze FPGA measurements](#plot-fpga-measurements).
+Use this artifact to compare BBM with other switch buffer management policies. The archived data lets you redraw **24 ns-3 panels across nine figures**. You can also [rerun ns-3](#set-up-ns-3) or [analyze FPGA measurements](#plot-fpga-measurements).
 
 ## Getting Started Instructions
 
@@ -28,10 +28,10 @@ command -v latex && command -v dvipng
 
 ```bash
 python plot.py --list
-python plot.py ns3 --quick-start
+python plot.py --case all --quick-start
 ```
 
-Expect `Wrote 24 PDFs` and one file per panel in `figures/paper/`. Plotting took about 35 seconds on an Ubuntu 24.04 host after installation.
+With the supplied archive, expect `Wrote 24 PDFs` in `figures/paper/` and a skip message for each FPGA case. Plotting these panels took about 35 seconds on an Ubuntu 24.04 host after installation.
 
 Compare `figures/paper/fig14a.pdf` with [Figure 14(a)](paper/figures/fig14a.pdf). At 80% MAWI load, the [archived results](paper/data/ns3/mawi-trace/across-load/bm-summary.csv) show **0.46% packet loss for BBM** and **16.17% for DT-Hybrid**. The plot multiplies `drop_rate` by 100.
 
@@ -40,8 +40,8 @@ Compare `figures/paper/fig14a.pdf` with [Figure 14(a)](paper/figures/fig14a.pdf)
 ### Repository layout
 
 ```text
-run.py            Run ns-3 scenarios and summarize raw records
-plot.py           Render selected scenarios as paper panels
+run.py            Run ns-3 cases and summarize raw records
+plot.py           Render selected cases as paper panels
 ns3/              Simulator submodule with Ramulator and analysis tools
 ns3/results/      Raw records from local simulations
 scripts/          Plotting code for ns-3, FPGA, and comparison panels
@@ -54,20 +54,22 @@ figures/          Generated PDFs
 
 ### Choose an experiment
 
-| Scenario | Paper figures | Inputs for a new run or comparison | PDFs |
+| CLI case | Paper figures | Inputs for a new run or comparison | PDFs |
 | --- | --- | --- | ---: |
 | `leaf-spine-ai` | 15, 16, 29 | Locally generated AllToAllv traffic | 8 |
 | `mawi-trace` | 14a, 17a, 26b, 28, 30b | Eight sets of precomputed traces | 8 |
 | `sndlib` | 14b, 17b, 26a, 27, 30a | 720 hourly traffic matrices | 8 |
-| `crosscheck` | 24, 25 | Built-in BBM and DT simulations plus FPGA captures for plotting | 8 |
-| `pathological` | 3, 4, 10, 31a, 32 | FPGA captures for `bbm`, `dt`, `dt-2d2s` | 9 |
-| `differentiation` | 5, 11, 31b, 33 | FPGA captures for `bbm`, `dt`, `small_dram`, `large_dram` | 9 |
-| `granularity` | 6, 12, 31c, 34 | FPGA captures for `bbm`, `dt`, `dt-1d2s`, `dt-2d1s`, `route-admin` | 9 |
-| `reactive` | 7, 13, 31d | FPGA captures for `bbm`, `dt`, `dt-2d` | 5 |
+| `motivation-1` | 3, 4, 10, 31a, 32 | FPGA captures for `bbm`, `dt`, `dt-2d2s` | 9 |
+| `motivation-2` | 5, 11, 31b, 33 | FPGA captures for `bbm`, `dt`, `small_dram`, `large_dram` | 9 |
+| `motivation-3` | 6, 12, 31c, 34 | FPGA captures for `bbm`, `dt`, `dt-1d2s`, `dt-2d1s`, `route-admin` | 9 |
+| `motivation-4` | 7, 13, 31d | FPGA captures for `bbm`, `dt`, `dt-2d` | 5 |
+| `all` | All listed panels | All three ns-3 cases and supplied FPGA captures | 24–56 |
 
-The [figure index](paper/FIGURES.md) links to each original PDF and plotting script. Figure 2 is a hardware reference only.
+Pass `--case` once with a single name or `all`. Use `python run.py --list` to list the three ns-3 cases and `python plot.py --list` to see the [FPGA cases](#plot-fpga-measurements) as well.
 
-[plot.py](plot.py) reads existing summaries and captures without running simulations. It plots the `ns3` group when you omit the scenario. Choose `--quick-start` for the archived data path or `--reproduce` for local results.
+The [figure index](paper/FIGURES.md) links to each original PDF and plotting script. Figure 2 is a hardware reference only. Figures 24 and 25 remain archived references and are not selected by either CLI.
+
+[plot.py](plot.py) reads existing summaries and captures without running simulations. Use `--quick-start` for the archived data path or `--reproduce` for local results.
 
 | Mode | Data root | PDF directory |
 | --- | --- | --- |
@@ -82,28 +84,20 @@ Keep the Python environment active. You need Git, SSH read access to the ns-3 an
 git submodule update --init --recursive -- ns3
 git submodule status --recursive
 (cd ns3 && ./ns3 configure --enable-examples -d optimized --disable-werror)
-python run.py --dry-run all
+python run.py --case all --dry-run
 ```
 
-Check that `ns3` and `ns3/third-party/ramulator` appear at their recorded revisions. The dry run prints four pairs of simulation and processing commands without executing them or checking traffic inputs.
+Check that `ns3` and `ns3/third-party/ramulator` appear at their recorded revisions. The dry run prints one pair of simulation and processing commands for each of the three ns-3 cases without executing them or checking traffic inputs.
 
 **Before rerunning experiments**, save any records you want to keep. The native scripts can reuse or overwrite them. One local run of the suite used about 54 GiB for raw records and 21 GiB for processed results. Allow extra space for inputs, builds, and temporary files.
 
-### Run without external traffic
-
-For a small simulator check, run BBM and DT on the built-in `star-sim-motivation-02` workload.
-
-```bash
-python run.py crosscheck -j 2
-```
-
-Compare `buffer-occupancy.csv` and `memory-throughput.csv` in `results/crosscheck/ns3/` with the [archived tables](paper/data/crosscheck/ns3/). Each should have 60 data rows with bin start times from 0 to 295 µs in 5 µs steps. This check needs no FPGA captures.
+### Run the ns-3 workloads
 
 To generate new data and plot it, run the AI workload. It generates AllToAllv traffic for groups of 64 hosts on the `8x16x8-400g` topology with skew 0.8 and message sizes of 32, 64, 128, and 256 MB.
 
 ```bash
-python run.py leaf-spine-ai -j 4
-python plot.py leaf-spine-ai --reproduce
+python run.py --case leaf-spine-ai -j 4
+python plot.py --case leaf-spine-ai --reproduce
 ```
 
 Expect 84 records (21 policies × 4 message sizes) in `results/ns3/leaf-spine-ai/ai-workload-summary.csv` and eight PDFs. For [Figure 15(b)](paper/figures/fig15b.pdf), divide each policy's `max_jct_ns` by BBM's value at the same size. At 256 MB the archived DT-Hybrid ratio is about 1.154.
@@ -116,30 +110,34 @@ Supply the external traffic inputs under `ns3/examples/hybrid-buffer/`. The repo
 - **MAWI** reads precomputed traces from `star-sim-backbone-tests/traces/50G-400us-400us/prefix-ecmp-8way-timeslice-400us/`. Supply directories named `20%` through `90%` in steps of 10 percentage points. The runner skips packet capture conversion.
 
 ```bash
-python run.py sndlib mawi-trace -j 4
-python plot.py sndlib mawi-trace --reproduce
+python run.py --case sndlib -j 4
+python plot.py --case sndlib --reproduce
+python run.py --case mawi-trace -j 4
+python plot.py --case mawi-trace --reproduce
 ```
 
 Each workload produces 216 records (27 policies × 8 loads) in `results/ns3/<scenario>/across-load/bm-summary.csv`. Keep the matching `by-load/<load_label>/voq-hit-rate-summary.csv` files. The plotter uses them to compute worst-port hit rates for Figures 26 and 30.
 
-Use `python run.py ns3` for all three workloads and `python plot.py ns3 --reproduce` to plot them. `python run.py all` adds the simulation stage of `crosscheck`. The `-j` option in [run.py](run.py) controls parallel jobs and defaults to four.
+Use `python run.py --case all` for all three workloads and `python plot.py --case all --reproduce` to plot them. The plotter keeps the Figure 14 y-axis shared between MAWI and SNDlib when `all` is selected. The `-j` option in [run.py](run.py) controls parallel jobs and defaults to four.
 
 ### Rebuild summaries from existing runs
 
 With the matching submodules and complete raw records in `ns3/results/`, you can skip compilation and traffic preparation. Use this step to regenerate missing per-load tables for older backbone runs.
 
 ```bash
-python run.py --process-only ns3 -j 4
-python plot.py ns3 --reproduce
+python run.py --case all --process-only -j 4
+python plot.py --case all --reproduce
 ```
 
-Replace `ns3` with a single scenario to reprocess just that workload. The summaries in `paper/data/` cannot substitute for raw records.
+Replace `all` with one ns-3 case to reprocess just that workload. The summaries in `paper/data/` cannot substitute for raw records.
 
 ### Plot FPGA measurements
 
-The repository includes analysis scripts. Supply your own FPGA captures for the following commands.
+The repository includes analysis scripts. Supply your own FPGA captures, then select one motivation case.
 
-- For `python plot.py fpga`, place each method's captures in `results/fpga/<scenario>/<method>/` using the directory names in the [experiment table](#choose-an-experiment). This produces 32 panels.
-- For `python plot.py crosscheck`, put `sram_usage.csv`, `dram_usage.csv`, `dram_read_throughput.csv`, and `dram_write_throughput.csv` in both `results/crosscheck/fpga/bbm/` and `results/crosscheck/fpga/dt/`. Each capture must cover the 300 µs comparison window. Keep the simulation tables in `results/crosscheck/ns3/`.
+- `python plot.py --case motivation-1 --reproduce` reads `results/fpga/pathological/<method>/`.
+- `python plot.py --case motivation-2 --reproduce` reads `results/fpga/differentiation/<method>/`.
+- `python plot.py --case motivation-3 --reproduce` reads `results/fpga/granularity/<method>/`.
+- `python plot.py --case motivation-4 --reproduce` reads `results/fpga/reactive/<method>/`.
 
-With all inputs in `results/`, `python plot.py all` generates 64 panels. See the [capture file list](paper/README.md#fpga-captures) and [known differences from the paper](paper/README.md#reproducibility-notes) for details on Themis hit rates, time bins, and migration times.
+An explicit motivation case requires its captures. `--case all` reports and skips FPGA cases with no capture files. Incomplete captures can still cause an error. With complete data for all seven cases, the command generates 56 panels. See the [capture file list](paper/README.md#fpga-captures) and [known differences from the paper](paper/README.md#reproducibility-notes) for details on Themis hit rates and migration times.

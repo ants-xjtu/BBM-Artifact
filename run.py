@@ -7,6 +7,8 @@ import shlex
 import subprocess
 import sys
 
+from scripts.cases import NS3_CASES, add_case_argument, selected_cases
+
 ROOT = Path(__file__).resolve().parent
 NS3 = ROOT / "ns3"
 TOOLS = NS3 / "examples/hybrid-buffer/tools"
@@ -17,7 +19,6 @@ SNDLIB = BACKBONE / "sndlib-traffic-matrix"
 MAWI = BACKBONE / "mawi-trace"
 AI = RAW / "leaf-spine-ai-workload"
 TOPOLOGY = "8x16x8-400g"
-MOTIVATION = RAW / "star-sim-motivation/star-sim-motivation-02"
 EXAMPLE = NS3 / "examples/hybrid-buffer"
 STAR = EXAMPLE / "star-sim-backbone-tests"
 MATRIX = (EXAMPLE / "sndlib/directed-brain-1hour-over-375day"
@@ -26,9 +27,6 @@ BACKBONE_CASES = {
     "sndlib": SNDLIB / "brain/20120901-0000-group_weighted-grouped-50G-ports-128-epoch-sum-720-epoch-400us",
     "mawi-trace": MAWI / "50G-400us-400us-timeslice-400us/prefix-ecmp-8way",
 }
-NS3_SCENES = (*BACKBONE_CASES, "leaf-spine-ai")
-SCENARIOS = (*NS3_SCENES, "crosscheck")
-GROUPS = {"ns3": NS3_SCENES, "all": SCENARIOS}
 THEMIS = ["themis", *(f"themis-sbm-o{o}-i{i}" for o in (2, 4, 8, 16)
                       for i in ("0p125", "0p25", "0p5", "1"))]
 METHODS = ["bbm", "dt", "occamy", "pushout", *THEMIS]
@@ -37,9 +35,6 @@ SIZES = (32, 64, 128, 256)
 
 
 def simulation(scene, jobs):
-    if scene == "crosscheck":
-        return ["./run-motivation.sh", "--programs", MOTIVATION.name, "--bms", "bbm dt",
-                "--max-parallel", jobs, "--results-root", MOTIVATION.parent]
     if scene == "leaf-spine-ai":
         return [f"./run-leaf-spine-ai-workload-{TOPOLOGY}.sh", "--workloads", "alltoallv",
                 "--group-mode", "leaf-balanced64", "--message-size-mb", " ".join(map(str, SIZES)),
@@ -68,7 +63,7 @@ def simulation(scene, jobs):
 
 
 def processing(scene, jobs):
-    output = RESULTS / "crosscheck/ns3" if scene == "crosscheck" else RESULTS / "ns3" / scene
+    output = RESULTS / "ns3" / scene
     if scene in BACKBONE_CASES:
         flags = (["--segment-us", "400", "--input-bin-us", "400", "--link-gbps", "50",
                   "--port-count", "128", "--test-name", "star-sim-backbone-trace"]
@@ -80,9 +75,7 @@ def processing(scene, jobs):
         args = [AI, "--topology-regex", f"^{TOPOLOGY}$", "--workers", jobs,
                 "--scenario-regex", "^alltoallv-leaf-balanced64-skew08-msg(32|64|128|256)mb$"]
     else:
-        tool = "plot_motivation_summary.py"
-        args = ["--scenario-dir", MOTIVATION, "--test-prefix", "star-sim-test-05",
-                "--bms", "bbm dt", "--bin-us", "5", "--no-plot"]
+        raise ValueError(f"unsupported ns-3 case: {scene}")
     return [sys.executable, TOOLS / tool, *args, "--output-dir", output]
 
 
@@ -94,21 +87,20 @@ def execute(command, dry_run):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scenarios", nargs="+", choices=(*SCENARIOS, *GROUPS),
-                        help="ns3 runs the three simulation workloads. all also runs crosscheck.")
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    add_case_argument(parser, NS3_CASES)
     parser.add_argument("--process-only", action="store_true",
                         help="Use existing ns3/results runs without launching the simulator.")
     parser.add_argument("--dry-run", action="store_true", help="Print commands without running them.")
     parser.add_argument("-j", "--jobs", type=int, default=4, help="Concurrent jobs per stage (default: 4).")
     args = parser.parse_args()
+    scenes = selected_cases(parser, args, NS3_CASES)
     if args.jobs < 1:
         parser.error("--jobs must be positive")
     if not args.dry_run and not TOOLS.is_dir():
         parser.error("Initialize the simulator with git submodule update --init --recursive -- ns3")
     try:
-        scenes = (scene for name in args.scenarios for scene in GROUPS.get(name, (name,)))
-        for scene in dict.fromkeys(scenes):
+        for scene in scenes:
             if not args.process_only:
                 execute(simulation(scene, args.jobs), args.dry_run)
             execute(processing(scene, args.jobs), args.dry_run)
