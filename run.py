@@ -49,7 +49,6 @@ def simulation(scene, jobs):
     # Both runners can otherwise repeat the data stage and generate their own plots.
     common = ["--enable-baseline", "--enable-ablation", "--enable-themis-varients",
               "--no-summary-data", "--parallel", jobs, "--port-count", "128",
-              "--topology-yaml", STAR / "scenarios/topologyBackBoneStar128x50GGem5.yaml",
               "--flow-start-mode", "random", "--flow-start-mean-us", "20",
               "--enable-tracing", "1", "--pkt-size", "996"]
     if scene == "sndlib":
