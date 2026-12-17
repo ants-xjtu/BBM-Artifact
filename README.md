@@ -67,15 +67,12 @@ figures/          Generated PDFs
 
 The [figure index](paper/FIGURES.md) links to each original PDF and plotting script. Figure 2 is a hardware reference only.
 
-[plot.py](plot.py) reads existing summaries and captures without running simulations. It plots the `ns3` group when you omit the scenario. Choose at most one input option per command.
+[plot.py](plot.py) reads existing summaries and captures without running simulations. It plots the `ns3` group when you omit the scenario. Choose `--quick-start` for the archived data path or `--reproduce` for local results.
 
-| Input option | Data root | Default PDF directory |
+| Mode | Data root | PDF directory |
 | --- | --- | --- |
 | `--quick-start` | `paper/data/` (archived data) | `figures/paper/` |
 | `--reproduce` (default) | `results/` (local results) | `figures/` |
-| `--data-dir PATH` | `PATH` | `figures/` |
-
-Use `--output-dir PATH` to override the PDF directory. All selected scenarios share the same data root.
 
 ### Set up ns-3
 
@@ -106,7 +103,7 @@ To generate new data and plot it, run the AI workload. It generates AllToAllv tr
 
 ```bash
 python run.py leaf-spine-ai -j 4
-python plot.py leaf-spine-ai --reproduce --output-dir figures/rerun
+python plot.py leaf-spine-ai --reproduce
 ```
 
 Expect 84 records (21 policies × 4 message sizes) in `results/ns3/leaf-spine-ai/ai-workload-summary.csv` and eight PDFs. For [Figure 15(b)](paper/figures/fig15b.pdf), divide each policy's `max_jct_ns` by BBM's value at the same size. At 256 MB the archived DT-Hybrid ratio is about 1.154.
@@ -120,7 +117,7 @@ Supply the external traffic inputs under `ns3/examples/hybrid-buffer/`. The repo
 
 ```bash
 python run.py sndlib mawi-trace -j 4
-python plot.py sndlib mawi-trace --reproduce --output-dir figures/rerun
+python plot.py sndlib mawi-trace --reproduce
 ```
 
 Each workload produces 216 records (27 policies × 8 loads) in `results/ns3/<scenario>/across-load/bm-summary.csv`. Keep the matching `by-load/<load_label>/voq-hit-rate-summary.csv` files. The plotter uses them to compute worst-port hit rates for Figures 26 and 30.
@@ -133,7 +130,7 @@ With the matching submodules and complete raw records in `ns3/results/`, you can
 
 ```bash
 python run.py --process-only ns3 -j 4
-python plot.py ns3 --reproduce --output-dir figures/reprocessed
+python plot.py ns3 --reproduce
 ```
 
 Replace `ns3` with a single scenario to reprocess just that workload. The summaries in `paper/data/` cannot substitute for raw records.
