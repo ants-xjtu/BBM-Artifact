@@ -44,6 +44,7 @@ run.py            Run ns-3 cases and summarize raw records
 plot.py           Render selected cases as paper panels
 ns3/              Simulator submodule with Ramulator and analysis tools
 ns3/results/      Raw records from local simulations
+fpga/             BBM FPGA implementation submodule
 scripts/          Plotting code for ns-3, FPGA, and comparison panels
 paper/data/       Archived simulation summaries
 paper/figures/    Original paper PDFs
@@ -131,9 +132,17 @@ python plot.py --case all --reproduce
 
 Replace `all` with one ns-3 case to reprocess just that workload. The summaries in `paper/data/` cannot substitute for raw records.
 
+### Get the FPGA implementation
+
+With SSH read access to [BBM-fpga](https://github.com/ants-xjtu/BBM-fpga), check out the recorded revision in `fpga/` with the following command.
+
+```bash
+git submodule update --init --recursive -- fpga
+```
+
 ### Plot FPGA measurements
 
-The repository includes analysis scripts. Supply your own FPGA captures, then select one motivation case.
+Plotting existing measurements does not require the FPGA submodule. Supply your own FPGA captures, then select one motivation case.
 
 - `python plot.py --case motivation-1 --reproduce` reads `results/fpga/pathological/<method>/`.
 - `python plot.py --case motivation-2 --reproduce` reads `results/fpga/differentiation/<method>/`.
