@@ -28,7 +28,7 @@ command -v latex && command -v dvipng
 
 ```bash
 python plot.py --list
-python plot.py ns3 --data-dir paper/data --output-dir figures/paper
+python plot.py ns3 --quick-start
 ```
 
 Expect `Wrote 24 PDFs` and one file per panel in `figures/paper/`. Plotting took about 35 seconds on an Ubuntu 24.04 host after installation.
@@ -67,7 +67,15 @@ figures/          Generated PDFs
 
 The [figure index](paper/FIGURES.md) links to each original PDF and plotting script. Figure 2 is a hardware reference only.
 
-By default, [plot.py](plot.py) plots the `ns3` group from `results/` into `figures/`. Use `--data-dir` and `--output-dir` to change these paths. All inputs for one command must share a data root.
+[plot.py](plot.py) reads existing summaries and captures without running simulations. It plots the `ns3` group when you omit the scenario. Choose at most one input option per command.
+
+| Input option | Data root | Default PDF directory |
+| --- | --- | --- |
+| `--quick-start` | `paper/data/` (archived data) | `figures/paper/` |
+| `--reproduce` (default) | `results/` (local results) | `figures/` |
+| `--data-dir PATH` | `PATH` | `figures/` |
+
+Use `--output-dir PATH` to override the PDF directory. All selected scenarios share the same data root.
 
 ### Set up ns-3
 
@@ -98,7 +106,7 @@ To generate new data and plot it, run the AI workload. It generates AllToAllv tr
 
 ```bash
 python run.py leaf-spine-ai -j 4
-python plot.py leaf-spine-ai --output-dir figures/rerun
+python plot.py leaf-spine-ai --reproduce --output-dir figures/rerun
 ```
 
 Expect 84 records (21 policies × 4 message sizes) in `results/ns3/leaf-spine-ai/ai-workload-summary.csv` and eight PDFs. For [Figure 15(b)](paper/figures/fig15b.pdf), divide each policy's `max_jct_ns` by BBM's value at the same size. At 256 MB the archived DT-Hybrid ratio is about 1.154.
@@ -112,12 +120,12 @@ Supply the external traffic inputs under `ns3/examples/hybrid-buffer/`. The repo
 
 ```bash
 python run.py sndlib mawi-trace -j 4
-python plot.py sndlib mawi-trace --output-dir figures/rerun
+python plot.py sndlib mawi-trace --reproduce --output-dir figures/rerun
 ```
 
 Each workload produces 216 records (27 policies × 8 loads) in `results/ns3/<scenario>/across-load/bm-summary.csv`. Keep the matching `by-load/<load_label>/voq-hit-rate-summary.csv` files. The plotter uses them to compute worst-port hit rates for Figures 26 and 30.
 
-Use `python run.py ns3` for all three workloads and `python plot.py ns3` to plot them. `python run.py all` adds the simulation stage of `crosscheck`. The `-j` option in [run.py](run.py) controls parallel jobs and defaults to four.
+Use `python run.py ns3` for all three workloads and `python plot.py ns3 --reproduce` to plot them. `python run.py all` adds the simulation stage of `crosscheck`. The `-j` option in [run.py](run.py) controls parallel jobs and defaults to four.
 
 ### Rebuild summaries from existing runs
 
@@ -125,7 +133,7 @@ With the matching submodules and complete raw records in `ns3/results/`, you can
 
 ```bash
 python run.py --process-only ns3 -j 4
-python plot.py ns3 --output-dir figures/reprocessed
+python plot.py ns3 --reproduce --output-dir figures/reprocessed
 ```
 
 Replace `ns3` with a single scenario to reprocess just that workload. The summaries in `paper/data/` cannot substitute for raw records.

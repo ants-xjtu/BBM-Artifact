@@ -72,10 +72,15 @@ def main():
     parser.add_argument("scenarios", nargs="*", metavar="SCENARIO",
                         help="One or more scenario names or groups (default: ns3).")
     parser.add_argument("--list", action="store_true", help="List scenarios and groups.")
-    parser.add_argument("--data-dir", type=Path, default=ROOT / "results",
-                        help="Data root (default: results/). Use paper/data for quick reproduction.")
-    parser.add_argument("--output-dir", type=Path, default=ROOT / "figures",
-                        help="PDF directory (default: figures/).")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--quick-start", action="store_true",
+                        help="Plot archived data from paper/data/.")
+    source.add_argument("--reproduce", dest="quick_start", action="store_false",
+                        help="Plot existing experiment results from results/ (default).")
+    source.add_argument("--data-dir", type=Path, help="Plot data from a custom root directory.")
+    parser.set_defaults(quick_start=False)
+    parser.add_argument("--output-dir", type=Path,
+                        help="PDF directory (default: figures/paper/ for --quick-start, figures/ otherwise).")
     args = parser.parse_args()
     if args.list:
         print("ns3       ", *NS3)
@@ -88,8 +93,14 @@ def main():
         if name not in GROUPS and name not in SCENARIOS:
             parser.error(f"unknown scenario {name!r}. Use --list for the available scenarios.")
         scenes.extend(GROUPS.get(name, (name,)))
-    data = args.data_dir.expanduser().resolve()
-    output = args.output_dir.expanduser().resolve()
+    if args.quick_start:
+        data = ROOT / "paper/data"
+        default_output = ROOT / "figures/paper"
+    else:
+        data = args.data_dir or ROOT / "results"
+        default_output = ROOT / "figures"
+    data = data.expanduser().resolve()
+    output = (args.output_dir or default_output).expanduser().resolve()
     protected = (data, ROOT / "scripts", ROOT / "paper", ROOT / "ns3", ROOT / "results")
     if output == ROOT or any(output.is_relative_to(path) for path in protected):
         parser.error("Choose an output directory outside the source, data and reference folders.")

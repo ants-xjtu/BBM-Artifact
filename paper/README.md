@@ -9,11 +9,13 @@ The [figure index](FIGURES.md) links to all 65 [reference PDFs](figures/). Figur
 After [setting up the plotting environment](../README.md#reproduce-the-ns-3-figures), run either command from the repository root.
 
 ```bash
-python plot.py ns3 --data-dir paper/data --output-dir figures/paper
-python plot.py sndlib --data-dir paper/data --output-dir figures/sndlib
+python plot.py ns3 --quick-start
+python plot.py sndlib --quick-start --output-dir figures/sndlib
 ```
 
-The first command reproduces all 24 ns-3 panels. The second renders the eight SNDlib panels. Use `python plot.py --list` to see all scenarios and groups.
+Both commands read archived summaries from `paper/data/`. The first writes all 24 ns-3 panels to `figures/paper/`. The second writes the eight SNDlib panels to `figures/sndlib/`. Use `python plot.py --list` to see all scenarios and groups.
+
+After rerunning simulations, use `python plot.py ns3 --reproduce` to read `results/` and write to `figures/`. This is the default mode. See the [input options](../README.md#choose-an-experiment) for custom paths.
 
 ## Data layout
 
