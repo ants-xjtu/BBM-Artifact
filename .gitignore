@@ -6,7 +6,6 @@ __pycache__/
 /figures/.plots-*/
 # Local outputs from the former flat layout
 /figures/*.pdf
-/figures/comparison/
 /results/**
 !/results/**/
 !/results/**/.gitkeep
