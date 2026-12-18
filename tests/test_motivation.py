@@ -46,7 +46,7 @@ class MotivationPlotTests(unittest.TestCase):
         self.assertFalse(any("-bbm.pdf" in name for name in self.axes))
 
     def test_scenario_one_migration_and_bandwidth_averages(self):
-        for bm, read, write in (("dt", 324, 321), ("dt-2d2s", 203, 479)):
+        for bm, read, write in (("dt", 328, 328), ("dt-2d2s", 204, 479)):
             buffer = self.axes[f"buffer-occupancy-pathological-{bm}.pdf"]
             lines, gap = _migration_label(buffer)
             self.assertEqual(lines[0], r"$t=35\mu$s:")

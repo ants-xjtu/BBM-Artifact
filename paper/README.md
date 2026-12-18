@@ -18,9 +18,20 @@ To plot one scenario after rerunning it, use a command such as `python plot.py -
 
 ## Data layout
 
-The [archived inputs](data/) come from `hybrid-buffer-figure-data.zip`. The archive's `panels.tsv` and `panel-sources.tsv` identify the measurements for each panel. Plotting from this checkout needs neither the ZIP nor the raw experiment directories. The data root is `paper/data/` for archived inputs and [`results/`](../results/) for local runs. In both trees, `scenario-N` ranges from `scenario-1` to `scenario-4`.
+Two archives supply the [plotting data](data/).
+Plotting from this checkout needs neither ZIP. The data root is `paper/data/`
+for archived inputs and [`results/`](../results/) for local runs. In both trees,
+`scenario-N` ranges from `scenario-1` to `scenario-4`.
 
-The source ZIP has SHA-256 digest `6b370001700318ab501f8f4abf9812cc533e247e1a7709572cd348811c6d3565`. To verify the extracted files, run `sha256sum -c SHA256SUMS` from the extraction directory.
+| Source archive | Inputs used here | SHA-256 |
+| --- | --- | --- |
+| `hybrid-buffer-figure-data.zip` | All panels outside Scenario 1 | `6b370001700318ab501f8f4abf9812cc533e247e1a7709572cd348811c6d3565` |
+| `motivation_1-paper-2026-12-18.zip` | Figures 3, 4, 10, 31(a) and 32 | `7bd39488437d746da03de359bf73297f562cf155f2936f232d102c0ddbd6292f` |
+
+The first archive lists panel sources in `panels.tsv` and `panel-sources.tsv`.
+The second records each capture in `motivation_1/sources.tsv`. Run
+`sha256sum -c SHA256SUMS` in the directory containing each manifest to verify
+the extracted files.
 
 ```text
 <data-root>/
@@ -112,11 +123,20 @@ Older paths under
 remain accepted. The old scenario names are `pathological`, `differentiation`,
 `granularity`, and `reactive` for scenarios 1 through 4.
 
-To regenerate the FPGA summaries from the extracted ZIP, run the following command from the repository root. The input directory must contain the original `fpga-results/motivation_1/` through `fpga-results/motivation_4/` directories and `analysis/31a-ports.tsv` through `31d-ports.tsv`.
+To regenerate all FPGA summaries, first process the original archive with its
+`fpga-results/` and `analysis/` directories. Then refresh Scenario 1 from the
+standalone package. To update only Scenario 1, run just the second command.
 
 ```bash
 python -m scripts.common.fpga.summarize /path/to/extracted-archive paper/data
+python -m scripts.common.fpga.summarize --case scenario-1 /path/to/motivation_1 paper/data
 ```
+
+For Scenario 1, the standalone package pairs the original BBM run with the
+`dt` and `dt-2d2s` runs from `motivation_1_bak/`. The raw occupancy and drop
+counters start at sample zero. The decoded occupancy files omit that sample,
+so the converter uses the raw counters for both DT methods. It recomputes
+Figure 31(a) from `port.csv` and `voq_len.csv` for all three methods.
 
 The summarizer writes the normalized FPGA trees under
 `paper/data/motivation/`, `paper/data/evaluation/fpga/`, and
@@ -162,11 +182,21 @@ The archived panels use the original scripts' migration labels of 35 µs in
 Figures 3(a) and 4(a), and 19 µs and 4 µs in Figures 7(a) and 7(b).
 For local captures, [migration.py](../scripts/motivation/migration.py) uses
 the transitions in `voq_state.csv`. If that file is missing, the plotter
-warns and uses the paper's annotation time. The original Scenario 1 capture
-gives 29 µs from the queue states. Figure 4(a) places the annotation above
-the legend to keep both labels legible. The measured read/write averages round to
-324/321 Gbps in Figure 3(b) and 203/479 Gbps in Figure 4(b), which differ
-from the reference PDF labels.
+warns and uses the paper's annotation time.
+
+Both Scenario 1 DT captures give 35 µs from the queue states. Over the
+first 100 µs, DT drops 58 packets and DT-2D2S drops none. The original
+plotter computes read throughput as total throughput minus write throughput
+in 5 µs bins. The read/write averages round to 328/328 Gbps in Figure 3(b)
+and 204/479 Gbps in Figure 4(b).
+These values match the paper. The migration callouts in Figures 3(a) and 4(a)
+and the two-line write label in Figure 4(b) differ slightly in layout.
+
+Figure 31(a) uses the same runs as Figures 3 and 4. The DT utilization over
+the first 100 µs is 91.56%, 90.88%, 90.24% and 89.60% on ports 0–3.
+The original archive used 92.16%, 90.88%, 91.52% and 91.52%. The backlogged
+percentages also change slightly for both DT methods. The BBM measurements
+are unchanged.
 
 Figure 5 uses a 280 µs window and a 4 MB occupancy limit for all three policies.
 As in the reference PDF, the peak of the large-DRAM trace in Figure 5(c)

@@ -11,7 +11,7 @@ from scripts.appendix.crosscheck.data import load_comparison
 from scripts.common.fpga.data import read_dropped, read_usage
 from scripts.common.fpga.port_utilization_data import load_port_summary
 from scripts.common.fpga.queue_events import migration_time_us
-from scripts.common.fpga.summarize import _write_buffer_summary
+from scripts.common.fpga.summarize import _write_buffer_summary, summarize
 from scripts.evaluation.ns3 import ai, themis
 from scripts.layout import crosscheck_captures, fpga_directory
 
@@ -71,13 +71,55 @@ class PaperDataTests(unittest.TestCase):
                     "Sample in Buffer,start_traffic,out_reg[31:0]\n"
                     "Radix - UNSIGNED,HEX,HEX\n0,1,00000000\n1,1,00000010\n"
                 )
+            self.assertEqual(read_usage(raw, "sram").usage.tolist(), [0, 16 * 512])
+            self.assertEqual(read_dropped(raw).dropped_bytes.tolist(), [0, 16 * 8192])
+            # The standalone capture's decoded files start one sample after the raw counters.
+            for memory in ("sram", "dram"):
+                (raw / f"{memory}_buffer_usage.csv").write_text(
+                    f"Sample in Buffer,{memory}_usage\n1,16\n"
+                )
             _write_buffer_summary(raw, Path(tmp))
-            for source in (raw, Path(tmp)):
-                self.assertEqual(read_usage(source, "sram").usage.tolist(), [0, 16 * 512])
-                self.assertEqual(read_dropped(source).dropped_bytes.tolist(), [0, 16 * 8192])
+            for memory in ("sram", "dram"):
+                self.assertEqual(read_usage(Path(tmp), memory).usage.tolist(), [0, 16 * 512])
+            self.assertEqual(read_dropped(Path(tmp)).dropped_bytes.tolist(), [0, 16 * 8192])
+
+    def test_single_capture_recomputes_both_port_windows(self):
+        config = import_module("scripts.appendix.fpga-supplement.scenario-1.config")
+        with TemporaryDirectory() as tmp, patch.dict(
+            config.PORT_UTILIZATION_CONFIG, methods=(("dt", "DT"),), active_ports=(0,),
+            overlay_window_us=0.08,
+        ):
+            raw = Path(tmp) / "capture/dt"
+            raw.mkdir(parents=True)
+            # One cell in 16 backlogged ticks, with 16 more idle ticks in the burst.
+            (raw / "port.csv").write_text("Sample in Buffer,cell_tx,port_tx\n" + "".join(
+                f"{i},{int(i == 0)},0\n" for i in range(32)))
+            (raw / "voq_len.csv").write_text("Sample in Buffer,voq_len_0\n" + "".join(
+                f"{i},{int(i < 16)}\n" for i in range(32)))
+            output = Path(tmp) / "data"
+            with patch("scripts.common.fpga.summarize._write_buffer_summary"):
+                summarize(raw.parent, output, case="scenario-1")
+            table = output / "appendix/fpga-supplement/scenario-1/port-utilization.tsv"
+            summary = load_port_summary(config.PORT_UTILIZATION_CONFIG, table)
+            self.assertAlmostEqual(summary["methods"]["dt"]["port_means"][0], 100)
+            self.assertAlmostEqual(summary["window_average"]["methods"]["dt"]["port_means"][0], 50)
+            self.assertFalse((output / "motivation/scenario-2").exists())
+
+    def test_scenario_one_capture(self):
+        for method, count in (("dt", 58), ("dt-2d2s", 0)):
+            path = DATA / "motivation/scenario-1" / method
+            self.assertEqual(migration_time_us(path), 35)
+            drops = read_dropped(path)
+            self.assertEqual(drops.loc[drops.clk == 100 * 400, "n_dropped"].item(), count)
+        config = import_module("scripts.appendix.fpga-supplement.scenario-1.config")
+        summary = load_port_summary(
+            config.PORT_UTILIZATION_CONFIG,
+            DATA / "appendix/fpga-supplement/scenario-1/port-utilization.tsv",
+        )
+        self.assertAlmostEqual(summary["methods"]["dt-2d2s"]["port_means"][0], 100.13911743896719)
+        self.assertAlmostEqual(summary["window_average"]["methods"]["dt"]["port_means"][3], 89.60)
 
     def test_migration_drops_and_port_windows(self):
-        self.assertEqual(migration_time_us(DATA / "motivation/scenario-1/dt"), 29)
         path = DATA / "motivation/scenario-2"
         for method, kib in (("dt", 440), ("small_dram", 696), ("large_dram", 0)):
             drops = read_dropped(path / method)
