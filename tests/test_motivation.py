@@ -5,6 +5,8 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from matplotlib.offsetbox import AnnotationBbox
+
 import plot
 from scripts.common import plotting
 from scripts.layout import MOTIVATION, fpga_path
@@ -13,6 +15,12 @@ from scripts.motivation.migration import migration_point
 
 def _texts(axis):
     return [text.get_text() for text in axis.texts]
+
+
+def _migration_label(axis):
+    callout, = (artist for artist in axis.artists if isinstance(artist, AnnotationBbox))
+    box = callout.offsetbox
+    return [line.get_text() for line in box.get_children()], box.sep
 
 
 class MotivationPlotTests(unittest.TestCase):
@@ -40,7 +48,9 @@ class MotivationPlotTests(unittest.TestCase):
     def test_case_one_migration_and_bandwidth_averages(self):
         for bm, read, write in (("dt", 324, 321), ("dt-2d2s", 203, 479)):
             buffer = self.axes[f"buffer-occupancy-pathological-{bm}.pdf"]
-            self.assertTrue(any(text.startswith(r"$t=35\mu$s:") for text in _texts(buffer)))
+            lines, gap = _migration_label(buffer)
+            self.assertEqual(lines[0], r"$t=35\mu$s:")
+            self.assertEqual(gap, 0)
             axis = self.axes[f"dram-throughput-pathological-{bm}.pdf"]
             self.assertEqual(axis.get_ylim(), (0, 800))
             texts = [text.replace("\n", "") for text in _texts(axis)]
@@ -74,7 +84,10 @@ class MotivationPlotTests(unittest.TestCase):
             axis = self.axes[f"buffer-occupancy-reactive-{bm}.pdf"]
             self.assertEqual(axis.get_xlim(), (left, 160))
             self.assertEqual(axis.get_ylim(), (0, 3))
-            self.assertIn(rf"$t={time}\mu$s:" + "\nMigrate", _texts(axis))
+            lines, gap = _migration_label(axis)
+            self.assertEqual(lines, [rf"$t={time}\mu$s:", "Migrate"])
+            # Extra separation in points measured from the two Figure 7 PDFs.
+            self.assertAlmostEqual(gap, 3.04414, places=5)
 
     def test_local_queue_states_override_reference_time(self):
         with TemporaryDirectory() as tmp:
