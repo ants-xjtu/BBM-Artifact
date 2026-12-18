@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 from scripts.cases import NS3_CASES, add_case_argument, selected_cases
+from scripts.layout import NS3_EVALUATION, THEMIS_SWEEP
 
 ROOT = Path(__file__).resolve().parent
 NS3 = ROOT / "ns3"
@@ -63,7 +64,7 @@ def simulation(scene, jobs):
 
 
 def processing(scene, jobs):
-    output = RESULTS / "ns3" / scene
+    output = RESULTS / NS3_EVALUATION / scene
     if scene in BACKBONE_CASES:
         flags = (["--segment-us", "400", "--input-bin-us", "400", "--link-gbps", "50",
                   "--port-count", "128", "--test-name", "star-sim-backbone-trace"]
@@ -77,6 +78,11 @@ def processing(scene, jobs):
     else:
         raise ValueError(f"unsupported ns-3 case: {scene}")
     return [sys.executable, TOOLS / tool, *args, "--output-dir", output]
+
+
+def themis_summary(scene):
+    return [sys.executable, ROOT / "scripts" / THEMIS_SWEEP / "summarize.py",
+            RESULTS / NS3_EVALUATION / scene, "--output-dir", RESULTS / THEMIS_SWEEP / scene]
 
 
 def execute(command, dry_run):
@@ -104,6 +110,7 @@ def main():
             if not args.process_only:
                 execute(simulation(scene, args.jobs), args.dry_run)
             execute(processing(scene, args.jobs), args.dry_run)
+            execute(themis_summary(scene), args.dry_run)
     except (OSError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"run.py: {exc}\n")
 

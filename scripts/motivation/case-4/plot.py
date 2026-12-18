@@ -1,0 +1,13 @@
+"""Render the motivation panels for FPGA case 4."""
+
+from pathlib import Path
+
+from scripts.common.fpga.renderers import render_figure
+from . import config
+
+
+def render(data: Path, output: Path) -> None:
+    """Render Figure 7 from one case 4 capture directory."""
+    data, output = Path(data), Path(output)
+    for bm in ("dt", "dt-2d"):
+        render_figure(config.SCENARIO, "buffer", bm, data, output)

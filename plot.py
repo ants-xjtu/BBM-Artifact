@@ -10,75 +10,69 @@ import sys
 from tempfile import TemporaryDirectory
 
 from scripts.cases import BACKBONE, FPGA, NS3_CASES, add_case_argument, selected_cases
+from scripts.layout import (
+    CROSSCHECK, FPGA_SECTIONS, NS3_EVALUATION, THEMIS_SWEEP,
+    crosscheck_captures, crosscheck_directory, fpga_directory, fpga_path, has_capture, ns3_directory,
+)
 
 ROOT = Path(__file__).resolve().parent
 PLOT_CASES = (*NS3_CASES, *FPGA, "crosscheck")
 
 
-def fpga_directory(data, case):
-    """Select one complete directory layout, never mixing individual captures."""
-    if case == "crosscheck":
-        dedicated = data / "crosscheck" / "fpga"
-        if any(dedicated.glob("*/*.csv")):
-            return dedicated
-        case = "motivation-2"
-    native = case.replace("-", "_")
-    candidates = (
-        data / "fpga" / case,
-        data / "fpga" / FPGA[case],  # Legacy scenario directory.
-        data / "fpga" / native,
-        data / "fpga-results" / native,
-    )
-    return next((path for path in candidates if any(path.glob("*/*.csv"))), candidates[0])
-
-
 def available_cases(cases, data):
     # A partial capture must still reach its plotter to report missing files.
     for case in cases:
-        if case in FPGA or case == "crosscheck":
-            directory = fpga_directory(data, case)
-            if case == "crosscheck" and not any((data / "crosscheck/ns3").glob("*.csv")):
-                missing = f"no ns-3 summaries under {data / 'crosscheck/ns3'}"
-            elif not any(directory.glob("*/*.csv")):
-                missing = f"no FPGA inputs under {directory}"
-            else:
-                missing = None
-            if missing:
-                if len(cases) == 1:
-                    raise FileNotFoundError(f"{case}: {missing}")
-                print(f"Skipping {case} because there are {missing}.", file=sys.stderr)
-                continue
+        missing = None
+        if case in FPGA:
+            if not any(has_capture(fpga_directory(data, case, section)) for section in FPGA_SECTIONS):
+                missing = f"no FPGA inputs under {fpga_directory(data, case)}"
+        elif case == "crosscheck":
+            ns3 = crosscheck_directory(data) / "ns3"
+            if not any(ns3.glob("*.csv")):
+                missing = f"no ns-3 summaries under {ns3}"
+            elif not any(any(path.glob("*.csv")) for path in crosscheck_captures(data).values()):
+                missing = "no FPGA inputs for the case 2 comparison"
+        if missing:
+            if len(cases) == 1:
+                raise FileNotFoundError(f"{case}: {missing}")
+            print(f"Skipping {case} because there are {missing}.", file=sys.stderr)
+            continue
         yield case
+
+
+def plotter(directory):
+    """Load the plotter that mirrors a results directory, including hyphenated names."""
+    return import_module(".".join(("scripts", *directory.parts, "plot")))
 
 
 def plot_scenarios(scenes, data, output):
     from scripts.common.plotting import paper_panel_context
 
-    backbone = tuple(scene for scene in scenes if scene in BACKBONE)
-    if backbone:
-        from scripts.ns3.backbone.plot import render
+    # Figure 14 uses a common axis when both backbone workloads are selected.
+    workloads = [scene for scene in scenes if scene in BACKBONE]
+    if workloads:
+        from scripts.evaluation.ns3 import backbone
 
-        print(f"Plotting {', '.join(backbone)} from {data}", flush=True)
-        with paper_panel_context():
-            render(data / "ns3", output, backbone)
+        losses = {name: backbone.load_loss(ns3_directory(data, name)) for name in workloads}
+        upper = backbone.loss_upper(losses.values())
 
     for scene in scenes:
-        if scene in BACKBONE:
-            continue
+        print(f"Plotting {scene} from {data}", flush=True)
         with paper_panel_context():
-            print(f"Plotting {scene} from {data}", flush=True)
             if scene in FPGA:
-                dataset = FPGA[scene]
-                module = import_module(f"scripts.fpga.{dataset}.plot")
-                module.render(fpga_directory(data, scene), output)
+                for section in FPGA_SECTIONS:
+                    module = plotter(fpga_path(section, scene))
+                    module.render(fpga_directory(data, scene, section), output)
             elif scene == "crosscheck":
-                from scripts.crosscheck.plot import render
-
-                render(data / scene, output, fpga_dir=fpga_directory(data, scene))
+                plotter(CROSSCHECK).render(crosscheck_directory(data), output,
+                                            captures=crosscheck_captures(data))
             else:
-                from scripts.ns3.leaf_spine_ai.plot import render
-
-                render(data / "ns3" / scene, output)
+                module = plotter(NS3_EVALUATION / scene)
+                if scene in BACKBONE:
+                    module.render(losses[scene], output, upper)
+                else:
+                    module.render(ns3_directory(data, scene), output)
+                plotter(THEMIS_SWEEP).render(ns3_directory(data, scene, THEMIS_SWEEP), output, scene)
 
 
 def publish(scenes, data, output):

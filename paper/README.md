@@ -18,12 +18,12 @@ To plot one case after rerunning it, use a command such as `python plot.py --cas
 
 ## Data layout
 
-The [archived inputs](data/) come from `hybrid-buffer-figure-data.zip`. The archive's `panels.tsv` and `panel-sources.tsv` identify the measurements for each panel. Plotting from this checkout needs neither the ZIP nor the raw experiment directories. Local runs use the same scenario names under [results](../results/).
+The [archived inputs](data/) come from `hybrid-buffer-figure-data.zip`. The archive's `panels.tsv` and `panel-sources.tsv` identify the measurements for each panel. Plotting from this checkout needs neither the ZIP nor the raw experiment directories. Local runs use section-specific paths under [results](../results/) while the command-line case names remain unchanged.
 
 The source ZIP has SHA-256 digest `6b370001700318ab501f8f4abf9812cc533e247e1a7709572cd348811c6d3565`. To verify the extracted files, run `sha256sum -c SHA256SUMS` from the extraction directory.
 
 ```text
-<data-root>/
+paper/data/
 ├── ns3/
 │   ├── sndlib/
 │   │   ├── across-load/bm-summary.csv
@@ -49,36 +49,73 @@ The source ZIP has SHA-256 digest `6b370001700318ab501f8f4abf9812cc533e247e1a770
         └── memory-throughput.csv
 ```
 
+Local results mirror the paper sections. Each `case-N` ranges from `case-1` through `case-4`.
+
+```text
+results/
+├── motivation/case-N/                         # non-BBM FPGA captures
+├── evaluation/
+│   ├── fpga/case-N/                           # BBM FPGA captures
+│   └── ns3/{sndlib,mawi-trace,leaf-spine-ai}/ # native ns-3 summaries
+└── appendix/
+    ├── crosscheck/{fpga/{bbm,dt},ns3}/
+    ├── themis-sweep/{sndlib,mawi-trace,leaf-spine-ai}/
+    └── fpga-supplement/case-N/
+```
+
+The plotting scripts use the matching paths under
+`scripts/motivation/`, `scripts/evaluation/`, and `scripts/appendix/`.
+`scripts/appendix/themis-sweep/plot.py` is shared by all three Themis workload
+directories. Shared plotting and data helpers live under `scripts/common/`.
+
 ## ns-3 summary fields
 
-**Backbone workloads.** Each archived `across-load/bm-summary.csv` contains 152 records covering the 19 plotted buffer management policies and eight loads from 20% through 90%. The [backbone plotter](../scripts/ns3/backbone/plot.py) selects rows by `bm` and `load_percent` and reads `drop_rate` and `sram_hit_rate`. It uses `load_label` to find the matching virtual output queue (VOQ) table, for example `50G-20%` for SNDlib and `20%` for MAWI.
+**Backbone workloads.** Each archived `across-load/bm-summary.csv` contains 152 records covering the 19 plotted buffer management policies and eight loads from 20% through 90%. The [SNDlib plotter](../scripts/evaluation/ns3/sndlib/plot.py) and [MAWI plotter](../scripts/evaluation/ns3/mawi-trace/plot.py) select rows by `bm` and `load_percent` and read `drop_rate`. The [Themis plotter](../scripts/appendix/themis-sweep/plot.py) also reads `sram_hit_rate` and uses `load_label` to find the matching virtual output queue (VOQ) table, for example `50G-20%` for SNDlib and `20%` for MAWI.
 
 For the original Themis and its 8/0.25 variant, the plotter sums `sram_unique_dequeue_pkts` and `dram_unique_dequeue_pkts` by output port across priorities and epochs. It computes each active port's hit rate and takes the minimum for Figures 26 and 30.
 
-**Leaf-spine AI workload.** The 68 archived records cover 17 policies and four message sizes (32, 64, 128, and 256 MB) for 64-host AllToAllv groups on the `8x16x8-400g` topology. The [AI plotter](../scripts/ns3/leaf_spine_ai/plot.py) reads `avg_switch_loss_rate` and `worst_switch_loss_rate` for packet loss. For each message size, it divides `avg_jct_ns` and `max_jct_ns` by the matching BBM values for Figure 15. Figure 29 uses the original Themis maximum as the denominator. Its additional runs have `status=CCT_ONLY` because the archive supplies completion records for them. The five policies in Figure 16 require both switch loss fields.
+**Leaf-spine AI workload.** The 68 archived records cover 17 policies and four message sizes (32, 64, 128, and 256 MB) for 64-host AllToAllv groups on the `8x16x8-400g` topology. The [AI plotter](../scripts/evaluation/ns3/leaf-spine-ai/plot.py) reads `avg_switch_loss_rate` and `worst_switch_loss_rate` for packet loss. For each message size, it divides `avg_jct_ns` and `max_jct_ns` by the matching BBM values for Figure 15. Figure 29 uses the original Themis maximum as the denominator. Its additional runs have `status=CCT_ONLY` because the archive supplies completion records for them. The five policies in Figure 16 require both switch loss fields. The shared [Themis sweep plotter](../scripts/appendix/themis-sweep/plot.py) reads the filtered workload table for Figure 29.
 
-**FPGA and ns-3 comparisons.** `python plot.py --case crosscheck --quick-start` draws Figures 24 and 25. The plotter reuses the shared FPGA `motivation-2/{bbm,dt}` inputs from `paper/data/fpga/`. Archived ns-3 occupancy records keep the event time in microseconds and allocated bytes for each method and memory tier. The reader also accepts local tables with a column per method and tier. DRAM throughput uses duration-weighted 5 µs bins over the first 300 µs.
+**FPGA and ns-3 comparisons.** `python plot.py --case crosscheck --quick-start` draws Figures 24 and 25. The plotter reuses the shared FPGA `motivation-2/{bbm,dt}` inputs from `paper/data/fpga/`. For local `--reproduce` runs, dedicated captures under `results/appendix/crosscheck/fpga/{bbm,dt}/` take precedence. When they are absent, BBM is read from `results/evaluation/fpga/case-2/bbm/` and DT from `results/motivation/case-2/dt/`. Put local ns-3 occupancy and throughput tables under `results/appendix/crosscheck/ns3/`. Archived ns-3 occupancy records keep the event time in microseconds and allocated bytes for each method and memory tier. The reader also accepts local tables with a column per method and tier. DRAM throughput uses duration-weighted 5 µs bins over the first 300 µs.
 
 ## FPGA captures
 
 The archive has 15 method directories grouped under the canonical `fpga/motivation-1/` through `fpga/motivation-4/` directories. Each `buffer-summary.csv` stores the original 400 MHz sample index and SRAM and DRAM occupancy in 512-byte cells. For methods with drop annotations it also stores the cumulative number of dropped 8 KiB packets. The other CSVs are included where the panel needs them. They preserve the 1 µs throughput counters, per-queue occupancy for active ports, and the initial queue state and subsequent transitions. Figure 31 uses the archived percentages for backlogged intervals and burst windows in `port-utilization.tsv`.
 
-| Data directory | Existing plotting module | Method directories |
-| --- | --- | --- |
-| `motivation-1` | [pathological](../scripts/fpga/pathological/plot.py) | `bbm`, `dt`, `dt-2d2s` |
-| `motivation-2` | [differentiation](../scripts/fpga/differentiation/plot.py) | `bbm`, `dt`, `small_dram`, `large_dram` |
-| `motivation-3` | [granularity](../scripts/fpga/granularity/plot.py) | `bbm`, `dt`, `dt-1d2s`, `dt-2d1s`, `route-admin` |
-| `motivation-4` | [reactive](../scripts/fpga/reactive/plot.py) | `bbm`, `dt`, `dt-2d` |
+| Case | Motivation scripts (Figures 3–7) | Evaluation scripts (Figures 10–13) | Supplement scripts (Figures 31–34) | Method directories |
+| --- | --- | --- | --- | --- |
+| `motivation-1` | [case-1](../scripts/motivation/case-1/plot.py) | [case-1](../scripts/evaluation/fpga/case-1/plot.py) | [case-1](../scripts/appendix/fpga-supplement/case-1/plot.py) | `bbm`, `dt`, `dt-2d2s` |
+| `motivation-2` | [case-2](../scripts/motivation/case-2/plot.py) | [case-2](../scripts/evaluation/fpga/case-2/plot.py) | [case-2](../scripts/appendix/fpga-supplement/case-2/plot.py) | `bbm`, `dt`, `small_dram`, `large_dram` |
+| `motivation-3` | [case-3](../scripts/motivation/case-3/plot.py) | [case-3](../scripts/evaluation/fpga/case-3/plot.py) | [case-3](../scripts/appendix/fpga-supplement/case-3/plot.py) | `bbm`, `dt`, `dt-1d2s`, `dt-2d1s`, `route-admin` |
+| `motivation-4` | [case-4](../scripts/motivation/case-4/plot.py) | [case-4](../scripts/evaluation/fpga/case-4/plot.py) | [case-4](../scripts/appendix/fpga-supplement/case-4/plot.py) | `bbm`, `dt`, `dt-2d` |
+
+For local captures, place non-BBM files for Figures 3–7 under
+`results/motivation/case-N/<method>/` and BBM files for Figures 10–13 under
+`results/evaluation/fpga/case-N/bbm/`. Supplement data belongs under
+`results/appendix/fpga-supplement/case-N/`. Supply `port-utilization.tsv` for a
+case, or raw `port.csv` and `voq_len.csv` files for each method. Cases 1–3 also
+need the BBM queue traces in the supplement directory. A full combined capture
+tree at `results/motivation/case-N/` is accepted when the evaluation or
+supplement directory has no measurements, and the existing legacy equivalents under
+`results/fpga/motivation-<n>/`, `results/fpga/<old scenario name>/`,
+`results/fpga/motivation_<n>/`, and `results/fpga-results/motivation_<n>/`
+remain accepted. The old scenario names are `pathological`, `differentiation`,
+`granularity`, and `reactive` for cases 1 through 4.
 
 To regenerate the FPGA summaries from the extracted ZIP, run the following command from the repository root. The input directory must contain the original `fpga-results/motivation_1/` through `fpga-results/motivation_4/` directories and `analysis/31a-ports.tsv` through `31d-ports.tsv`.
 
 ```bash
-python -m scripts.fpga.summarize /path/to/extracted-archive paper/data/fpga
+python -m scripts.common.fpga.summarize /path/to/extracted-archive paper/data/fpga
 ```
 
-The summarizer writes canonical `paper/data/fpga/motivation-1/` through `paper/data/fpga/motivation-4/` directories. Existing plotting modules under `scripts/fpga/{pathological,differentiation,granularity,reactive}/` and the ZIP's original underscore-separated input names remain unchanged.
+The summarizer writes canonical `paper/data/fpga/motivation-1/` through
+`paper/data/fpga/motivation-4/` directories. The archive's underscore-separated
+input names remain unchanged. Shared FPGA conversion and plotting helpers now
+live under `scripts/common/fpga/`.
 
-For local captures, supply the original per-method files under the canonical `results/fpga/motivation-<n>/` directory. For compatibility, the reader checks the legacy `results/fpga/<old scenario name>/`, then `results/fpga/motivation_<n>/`, and then `results/fpga-results/motivation_<n>/`. The old scenario names are `pathological`, `differentiation`, `granularity`, and `reactive` for motivations 1 through 4. The reader supports hexadecimal `sram_usage.csv` and `dram_usage.csv`, decimal `*_buffer_usage.csv`, and `total_dropped_pkt.csv`. Keep the required throughput and queue traces. Without `port-utilization.tsv`, Figure 31 reads `port.csv` and `voq_len.csv` for each method. Dedicated captures in `results/crosscheck/fpga/{bbm,dt}/` take precedence over the shared `results/fpga/motivation-2/{bbm,dt}/` data for comparisons.
+The reader supports hexadecimal `sram_usage.csv` and `dram_usage.csv`, decimal
+`*_buffer_usage.csv`, and `total_dropped_pkt.csv`. Keep the required throughput
+and queue traces.
 
 ## Reproducibility notes
 

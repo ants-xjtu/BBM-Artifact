@@ -45,13 +45,33 @@ plot.py           Render selected cases as paper panels
 ns3/              Simulator submodule with Ramulator and analysis tools
 ns3/results/      Raw records from local simulations
 fpga/             BBM FPGA implementation submodule
-scripts/          Plotting code for ns-3, FPGA, and comparison panels
+scripts/          Plotting and summary code grouped by paper section
+scripts/common/   Shared plotting helpers, data readers and FPGA converter
 paper/data/       Archived ns-3 and FPGA plotting inputs
 paper/figures/    Original paper PDFs
 paper/panels.tsv  Scenario, plotting script, and filename for each panel
 results/          Local summaries and user-supplied FPGA captures
 figures/          Generated PDFs
 ```
+
+The experiment directories under `scripts/` and `results/` follow the paper sections.
+Each `case-N` stands for one of `case-1` through `case-4`.
+
+```text
+motivation/case-N/
+evaluation/
+  fpga/case-N/
+  ns3/{sndlib,mawi-trace,leaf-spine-ai}/
+appendix/
+  crosscheck/
+  themis-sweep/
+  fpga-supplement/case-N/
+```
+
+One FPGA case selection, such as `--case motivation-2`, draws the motivation,
+evaluation and supplementary panels for that case. Each ns-3 workload selection
+draws both its evaluation and Themis panels. The [Themis plotter](scripts/appendix/themis-sweep/plot.py)
+reads one subdirectory per workload under `results/appendix/themis-sweep/`.
 
 ### Choose an experiment
 
@@ -89,7 +109,7 @@ git submodule status --recursive
 python run.py --case all --dry-run
 ```
 
-Check that `ns3` and `ns3/third-party/ramulator` appear at their recorded revisions. The dry run prints one pair of simulation and processing commands for each of the three ns-3 cases without executing them or checking traffic inputs.
+Check that `ns3` and `ns3/third-party/ramulator` appear at their recorded revisions. The dry run prints the commands to simulate each workload, summarize its records and extract the Themis rows. It skips execution and traffic input checks.
 
 **Before rerunning experiments**, save any records you want to keep. The native scripts can reuse or overwrite them. One local run of the suite used about 54 GiB for raw records and 21 GiB for processed results. Allow extra space for inputs, builds, and temporary files.
 
@@ -102,7 +122,12 @@ python run.py --case leaf-spine-ai -j 4
 python plot.py --case leaf-spine-ai --reproduce
 ```
 
-Expect 84 records (21 policies × 4 message sizes) in `results/ns3/leaf-spine-ai/ai-workload-summary.csv` and eight PDFs. For [Figure 15(b)](paper/figures/fig15b.pdf), divide each policy's `max_jct_ns` by BBM's value at the same size. At 256 MB the archived DT-Hybrid ratio is about 1.154.
+Expect 84 records (21 policies × 4 message sizes) in the native summary at
+`results/evaluation/ns3/leaf-spine-ai/ai-workload-summary.csv`. The runner copies the 68 Themis records to
+`results/appendix/themis-sweep/leaf-spine-ai/ai-workload-summary.csv`, and
+`plot.py` reads both directories to draw eight PDFs. For [Figure 15(b)](paper/figures/fig15b.pdf),
+divide each policy's `max_jct_ns` by BBM's value at the same size. At 256 MB
+the archived DT-Hybrid ratio is about 1.154.
 
 ### Rerun the backbone experiments
 
@@ -118,20 +143,31 @@ python run.py --case mawi-trace -j 4
 python plot.py --case mawi-trace --reproduce
 ```
 
-Each workload produces 216 records (27 policies × 8 loads) in `results/ns3/<scenario>/across-load/bm-summary.csv`. Keep the matching `by-load/<load_label>/voq-hit-rate-summary.csv` files. The plotter uses them to compute worst-port hit rates for Figures 26 and 30.
+Each workload produces 216 records (27 policies × 8 loads) in the native
+summary at `results/evaluation/ns3/<workload>/across-load/bm-summary.csv`.
+Keep the matching `by-load/<load_label>/voq-hit-rate-summary.csv` files. The
+[appendix script](scripts/appendix/themis-sweep/summarize.py) extracts Themis rows
+from both types of table into `results/appendix/themis-sweep/<workload>/`. The plotter
+uses those copies to compute worst-port hit rates for Figures 26 and 30.
 
 Use `python run.py --case all` for all three workloads and `python plot.py --case all --reproduce` to plot them. The plotter keeps the Figure 14 y-axis shared between MAWI and SNDlib when `all` is selected. The `-j` option in [run.py](run.py) controls parallel jobs and defaults to four.
 
 ### Rebuild summaries from existing runs
 
-With the matching submodules and complete raw records in `ns3/results/`, you can skip compilation and traffic preparation. Use this step to regenerate missing per-load tables for older backbone runs.
+With the matching submodules and complete raw records in `ns3/results/`, you
+can skip compilation and traffic preparation. Use this step to regenerate
+missing per-load tables for older backbone runs and refresh the Themis sweep
+copies.
 
 ```bash
 python run.py --case all --process-only -j 4
 python plot.py --case all --reproduce
 ```
 
-Replace `all` with one ns-3 case to reprocess just that workload. The summaries in `paper/data/` cannot substitute for raw records.
+Replace `all` with one ns-3 case to reprocess just that workload. The
+`--process-only` option rebuilds both sets of summaries from `ns3/results/`
+without rerunning the simulator. The summaries in `paper/data/` cannot
+substitute for raw records.
 
 ### Get the FPGA implementation
 
@@ -150,15 +186,29 @@ python plot.py --case motivation-1 --quick-start
 python plot.py --case crosscheck --quick-start
 ```
 
-For your own measurements, keep each method in a separate directory and select its case.
+For your own measurements, keep each method in a separate directory and select
+its case. The local FPGA inputs are split by the paper section.
 
-- `python plot.py --case motivation-1 --reproduce` reads `results/fpga/motivation-1/<method>/`.
-- `python plot.py --case motivation-2 --reproduce` reads `results/fpga/motivation-2/<method>/`.
-- `python plot.py --case motivation-3 --reproduce` reads `results/fpga/motivation-3/<method>/`.
-- `python plot.py --case motivation-4 --reproduce` reads `results/fpga/motivation-4/<method>/`.
+- Non-BBM captures for Figures 3–7 go under
+  `results/motivation/case-N/<method>/`.
+- BBM captures for Figures 10–13 go under
+  `results/evaluation/fpga/case-N/bbm/`.
+- Supplement inputs for Figures 31–34 go under
+  `results/appendix/fpga-supplement/case-N/`.
 
-The plotter checks these directories first. It also accepts the [legacy scenario names](paper/README.md#fpga-captures) and the ZIP's original names, such as `results/fpga/motivation_1/` or `results/fpga-results/motivation_1/`.
+For the supplement, provide `port-utilization.tsv` for a case, or the raw
+`port.csv` and `voq_len.csv` files for each method. Cases 1–3 also need the BBM
+queue traces in the supplement directory. A complete combined case tree may be
+placed at `results/motivation/case-N/` when the evaluation or supplement
+directory has no measurements. The plotter also accepts the existing legacy equivalents,
+including `results/fpga/motivation-<n>/`, the old scenario names, and the ZIP's
+original `results/fpga/motivation_<n>/` and `results/fpga-results/motivation_<n>/`
+paths.
 
-For `crosscheck`, put the ns-3 tables under `results/crosscheck/ns3/`. The plotter reuses the `bbm` and `dt` captures from `fpga/motivation-2/` unless you supply dedicated captures under `results/crosscheck/fpga/`.
+For `crosscheck`, put the ns-3 tables under `results/appendix/crosscheck/ns3/`.
+Dedicated FPGA captures under
+`results/appendix/crosscheck/fpga/{bbm,dt}/` take precedence. Without them, the
+plotter uses BBM from `results/evaluation/fpga/case-2/bbm/` and DT from
+`results/motivation/case-2/dt/`.
 
 An explicit case requires its inputs. With `--case all`, missing FPGA scenarios and comparisons are reported and skipped. Incomplete captures can still cause an error. See the [capture file list](paper/README.md#fpga-captures) and [reproducibility notes](paper/README.md#reproducibility-notes).

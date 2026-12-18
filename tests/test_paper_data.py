@@ -1,22 +1,23 @@
 """Regression checks for archived paper inputs and local capture compatibility."""
 
+from importlib import import_module
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 import plot
-from scripts.crosscheck.data import load_comparison
-from scripts.fpga.common.data import read_dropped, read_usage
-from scripts.fpga.common.port_utilization_data import load_port_summary
-from scripts.fpga.common.queue_events import migration_time_us
-from scripts.fpga.differentiation.config import PORT_UTILIZATION_CONFIG
-from scripts.fpga.summarize import _write_buffer_summary
-from scripts.ns3 import themis
-from scripts.ns3.backbone import plot as backbone
-from scripts.ns3.leaf_spine_ai import plot as ai
+from scripts.appendix.crosscheck.data import load_comparison
+from scripts.common.fpga.data import read_dropped, read_usage
+from scripts.common.fpga.port_utilization_data import load_port_summary
+from scripts.common.fpga.queue_events import migration_time_us
+from scripts.common.fpga.summarize import _write_buffer_summary
+from scripts.evaluation.ns3 import ai, themis
+from scripts.layout import crosscheck_captures, fpga_directory
 
 
+PORT_UTILIZATION_CONFIG = import_module("scripts.appendix.fpga-supplement.case-2.config").PORT_UTILIZATION_CONFIG
+sweep = import_module("scripts.appendix.themis-sweep.plot")
 DATA = plot.ROOT / "paper/data"
 
 
@@ -34,8 +35,8 @@ class PaperDataTests(unittest.TestCase):
     def test_motivation_directories(self):
         self.assertEqual(tuple(plot.available_cases(plot.PLOT_CASES, DATA)), plot.PLOT_CASES)
         for case in plot.FPGA:
-            self.assertEqual(plot.fpga_directory(DATA, case), DATA / "fpga" / case)
-        self.assertEqual(plot.fpga_directory(DATA, "crosscheck"), DATA / "fpga/motivation-2")
+            self.assertEqual(fpga_directory(DATA, case), DATA / "fpga" / case)
+        self.assertEqual(crosscheck_captures(DATA)["bbm"], DATA / "fpga/motivation-2/bbm")
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             for directory in ("fpga-results/motivation_2", "fpga/motivation_2",
@@ -43,8 +44,8 @@ class PaperDataTests(unittest.TestCase):
                 path = root / directory
                 (path / "dt").mkdir(parents=True)
                 (path / "dt/port.csv").touch()
-                self.assertEqual(plot.fpga_directory(root, "motivation-2"), path)
-                self.assertEqual(plot.fpga_directory(root, "crosscheck"), path)
+                self.assertEqual(fpga_directory(root, "motivation-2"), path)
+                self.assertEqual(crosscheck_captures(root)["dt"], path / "dt")
             with self.assertRaises(FileNotFoundError):
                 tuple(plot.available_cases(("motivation-1",), root))
 
@@ -73,7 +74,7 @@ class PaperDataTests(unittest.TestCase):
         self.assertAlmostEqual(summary["window_average"]["methods"]["bbm"]["port_means"][0], 99.952)
 
     def test_crosscheck_uses_native_occupancy_and_complete_rate_bins(self):
-        traces = load_comparison(plot.fpga_directory(DATA, "crosscheck"), DATA / "crosscheck/ns3",
+        traces = load_comparison(crosscheck_captures(DATA), DATA / "crosscheck/ns3",
                                  ("bbm", "dt"), 300, 5)
         self.assertAlmostEqual(traces["bbm"]["sram", "sw"].time_us.iloc[1], 2.31184)
         rates = traces["bbm"]["read", "sw"]
@@ -83,21 +84,21 @@ class PaperDataTests(unittest.TestCase):
 
     def test_paper_and_local_hit_rate_formulas(self):
         path = DATA / "ns3/sndlib"
-        _, average, worst = backbone._load_workload(path)
+        _, average, worst = sweep._read_backbone(path)
         self.assertAlmostEqual(average[-1], 97.85310057789621)
         self.assertAlmostEqual(worst["themis"][-1], 82.24702916816709)
-        local = backbone._worst_port_hit_rates(path / "by-load/50G-90%/voq-hit-rate-summary.csv")
+        local = sweep._worst_port_hit_rates(path / "by-load/50G-90%/voq-hit-rate-summary.csv")
         self.assertAlmostEqual(local["themis"], 0.7841506129597198)
 
     def test_cct_only_requires_a_sweep_method(self):
         source = DATA / "ns3/leaf-spine-ai/ai-workload-summary.csv"
-        rows = ai._rows(source, set(dict(ai.METHODS)) | set(themis.METHODS))
+        rows = ai.rows(source, set(dict(ai.METHODS)) | set(themis.METHODS))
         self.assertEqual(rows[32, "themis"]["status"], "CCT_ONLY")
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "invalid.csv"
             path.write_text(source.read_text().replace(",OK\n", ",CCT_ONLY\n", 1))
             with self.assertRaisesRegex(ValueError, "status"):
-                ai._rows(path, {"bbm"})
+                ai.rows(path, {"bbm"})
 
 
 if __name__ == "__main__":
