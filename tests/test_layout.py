@@ -49,9 +49,10 @@ class LayoutTests(unittest.TestCase):
             self.assertTrue((plot.ROOT / reference).is_file(), reference)
             self.assertTrue((ARCHIVE / directory).is_dir(), directory)
 
-        self.assertEqual(len({row["pdf"] for row in rows}), 64)
+        references = {plot.ROOT / row["pdf"] for row in rows}
+        self.assertEqual(len(references), 64)
+        self.assertEqual(set((plot.ROOT / "figures").rglob("reference-*.pdf")), references)
         self.assertEqual(sections, {"motivation": 14, "evaluation": 16, "appendix": 34})
-        self.assertTrue((plot.ROOT / "figures/motivation/reference-fig02.pdf").is_file())
 
     def test_archive_mirrors_section_layout(self):
         for case in plot.FPGA:

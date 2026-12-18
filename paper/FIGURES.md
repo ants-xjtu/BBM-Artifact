@@ -4,7 +4,6 @@ Figure and page numbers follow the USENIX manuscript. Select a panel to open its
 
 | Figure | Page | Description | Paper panels | Plotting scripts |
 | --- | --- | --- | --- | --- |
-| 2 | 3 | Bandwidth trends for HBM and Jericho | [PDF](../figures/motivation/reference-fig02.pdf) | Reference only |
 | 3 | 4 | Scenario 1 · DT buffer occupancy and DRAM throughput | [(a)](../figures/motivation/scenario-1/reference-fig03a.pdf) · [(b)](../figures/motivation/scenario-1/reference-fig03b.pdf) | [`scenario-1`](../scripts/motivation/scenario-1/plot.py) |
 | 4 | 4 | Scenario 1 · Occupancy and throughput when only two queues access DRAM | [(a)](../figures/motivation/scenario-1/reference-fig04a.pdf) · [(b)](../figures/motivation/scenario-1/reference-fig04b.pdf) | [`scenario-1`](../scripts/motivation/scenario-1/plot.py) |
 | 5 | 5 | Scenario 2 · Occupancy and cumulative packet drops under three traffic-placement policies | [(a)](../figures/motivation/scenario-2/reference-fig05a.pdf) · [(b)](../figures/motivation/scenario-2/reference-fig05b.pdf) · [(c)](../figures/motivation/scenario-2/reference-fig05c.pdf) · [(d)](../figures/motivation/scenario-2/reference-fig05d.pdf) | [`scenario-2`](../scripts/motivation/scenario-2/plot.py) |

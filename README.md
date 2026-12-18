@@ -98,7 +98,7 @@ reads one subdirectory per workload under `results/appendix/themis-sweep/`.
 
 Pass `--case` once with a single name or `all`. Use `python run.py --list` to list the three ns-3 cases and `python plot.py --list` to see the [FPGA scenarios](#plot-fpga-measurements) as well.
 
-The [figure index](paper/FIGURES.md) links to each original PDF and plotting script. Figure 2 is a hardware reference only.
+The [figure index](paper/FIGURES.md) links to the reference PDF and plotting script for each experimental panel.
 
 [plot.py](plot.py) reads existing summaries and captures without running simulations. Each run replaces only the panels it generates in the selected mode. The reference PDFs and outputs from the other mode stay untouched.
 
