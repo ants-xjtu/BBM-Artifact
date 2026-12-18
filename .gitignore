@@ -4,8 +4,6 @@ __pycache__/
 /figures/*/quick-start/
 /figures/*/reproduce/
 /figures/.plots-*/
-# Local outputs from the former flat layout
-/figures/*.pdf
 /results/**
 !/results/**/
 !/results/**/.gitkeep
