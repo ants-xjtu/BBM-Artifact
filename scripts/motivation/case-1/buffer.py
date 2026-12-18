@@ -1,98 +1,32 @@
-"""Buffer-occupancy customizations for the pathological scenario."""
+"""Migration and SRAM saturation annotations for Figures 3(a) and 4(a)."""
 
-import numpy as np
-
-from scripts.common import styles as palette
 from scripts.common.fpga.drop_markers import annotate_packet_drops
-from scripts.common.fpga.queue_events import migration_time_us
+from scripts.motivation.migration import annotate_migration, migration_point
 
 
 def customize_dt_buffer(plot, data, scenario):
-    """Add the migration event and packet-drop markers to DT occupancy."""
-    incident_time_us = migration_time_us(data["bm_logdir"])
-    incident_sram_mb = np.interp(
-        incident_time_us, data["sram_time_us"], data["sram_usage_mb"]
-    )
-    plot.ax.axvline(
-        incident_time_us,
-        color=palette.GOLD,
-        linestyle="dashed",
-        linewidth=1.6,
-        zorder=200,
-    )
-    text_position = (incident_time_us + 5, incident_sram_mb - 0.8)
-    plot.ax.annotate(
-        r"$t={}\mu$s:"
-        "\n"
-        "Queues migrate to DRAM".format(incident_time_us),
-        xytext=text_position,
-        xy=(incident_time_us, 0.8),
-        ha="left",
-        va="center",
-        color=palette.PHASE_TEXT,
-        bbox={
-            "boxstyle": "round,pad=0.3",
-            "facecolor": palette.PHASE_FACE,
-            "edgecolor": palette.GOLD,
-            "linewidth": 1.2,
-            "alpha": 0.5,
-        },
-        arrowprops={
-            "arrowstyle": "->",
-            "color": palette.GOLD,
-            "linewidth": 1.6,
-        },
-        zorder=201,
-    )
+    time_us, sram_mb = migration_point(data, 35)
+    annotate_migration(plot, time_us, 1.2, "Migrate to DRAM", (time_us + 5, sram_mb - 0.8))
 
-    full_sram = data["sram_usage_mb"] > 1.78
-    saturation_times_us = data["sram_time_us"][full_sram]
-    annotate_packet_drops(
-        plot,
-        data,
-        scenario,
-        annotation_xytext=(0.02, 0.9),
-        event_times_us=saturation_times_us,
-    )
+    # Figure 3(a) marks the part of the trace where SRAM is saturated.
+    times = data["sram_time_us"]
+    occupancy = data["sram_usage_mb"]
+    full = (occupancy > 1.78) & times.between(0, scenario.max_time_us)
+    if full.any():
+        times, occupancy = times[full], occupancy[full]
+        annotate_packet_drops(
+            plot, times, occupancy,
+            markevery=510,
+            target=(times.iloc[0] - 2, occupancy.iloc[0]),
+            position=(0.01, 0.9),
+        )
 
 
 def customize_2d2s_buffer(plot, data, scenario):
-    plot.ax.legend()
-    incident_time_us = migration_time_us(data["bm_logdir"])
-    incident_sram_mb = np.interp(
-        incident_time_us, data["sram_time_us"], data["sram_usage_mb"]
-    )
-    plot.ax.axvline(
-        incident_time_us,
-        color=palette.GOLD,
-        linestyle="dashed",
-        linewidth=1.6,
-        zorder=200,
-    )
-    text_position = (
-        incident_time_us + 5,
-        min(incident_sram_mb + 0.1, scenario.max_buffer_mb - 0.2),
-    )
-    plot.ax.annotate(
-        r"$t={}\mu$s:"
-        "\n"
-        "2 queues migrate to DRAM".format(incident_time_us),
-        xytext=text_position,
-        xy=(incident_time_us, incident_sram_mb + 0.1),
-        ha="left",
-        va="center",
-        color=palette.PHASE_TEXT,
-        bbox={
-            "boxstyle": "round,pad=0.3",
-            "facecolor": palette.PHASE_FACE,
-            "edgecolor": palette.GOLD,
-            "linewidth": 1.2,
-            "alpha": 0.5,
-        },
-        arrowprops={
-            "arrowstyle": "->",
-            "color": palette.GOLD,
-            "linewidth": 1.6,
-        },
-        zorder=201,
+    plot.ax.legend(loc="upper right", bbox_to_anchor=(1, 0.8))
+    time_us, sram_mb = migration_point(data, 35)
+    # Keep the label above the legend even when the measured SRAM peak shifts.
+    annotate_migration(
+        plot, time_us, sram_mb + 0.1, "2 queues migrate to DRAM",
+        (time_us + 8, 0.91 * scenario.max_buffer_mb),
     )

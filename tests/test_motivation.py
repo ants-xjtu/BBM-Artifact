@@ -1,0 +1,91 @@
+"""Regression checks for the four motivation scenarios and local capture timing."""
+
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import plot
+from scripts.common import plotting
+from scripts.layout import MOTIVATION, fpga_path
+from scripts.motivation.migration import migration_point
+
+
+def _texts(axis):
+    return [text.get_text() for text in axis.texts]
+
+
+class MotivationPlotTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        """Inspect the artists from the real renderers without writing PDFs."""
+        cls.axes = {}
+
+        def capture(figure, output):
+            cls.axes[output.name] = figure.axes[0]
+
+        with (
+            TemporaryDirectory() as output,
+            patch.object(plotting, "savefig", side_effect=capture),
+            plotting.paper_panel_context(),
+        ):
+            for case in plot.FPGA:
+                path = fpga_path(MOTIVATION, case)
+                plot.plotter(path).render(plot.ROOT / "paper/data" / path, Path(output))
+
+    def test_motivation_panels_exclude_bbm(self):
+        self.assertEqual(len(self.axes), 14)
+        self.assertFalse(any("-bbm.pdf" in name for name in self.axes))
+
+    def test_case_one_migration_and_bandwidth_averages(self):
+        for bm, read, write in (("dt", 324, 321), ("dt-2d2s", 203, 479)):
+            buffer = self.axes[f"buffer-occupancy-pathological-{bm}.pdf"]
+            self.assertTrue(any(text.startswith(r"$t=35\mu$s:") for text in _texts(buffer)))
+            axis = self.axes[f"dram-throughput-pathological-{bm}.pdf"]
+            self.assertEqual(axis.get_ylim(), (0, 800))
+            texts = [text.replace("\n", "") for text in _texts(axis)]
+            self.assertIn("Attainable Max Bandwidth", texts)
+            self.assertIn(rf"Read: $\sim${read}Gbps", texts)
+            self.assertIn(rf"Write: $\sim${write}Gbps", texts)
+
+    def test_case_two_window_and_drop_comparison(self):
+        for bm in ("dt", "small_dram", "large_dram"):
+            axis = self.axes[f"buffer-occupancy-differentiation-{bm}.pdf"]
+            self.assertEqual(axis.get_xlim(), (0, 280))
+            self.assertEqual(axis.get_ylim(), (0, 4))
+        comparison = self.axes["packet-drop-comparison-differentiation.pdf"]
+        self.assertEqual(comparison.get_xlim(), (0, 280))
+        self.assertEqual(comparison.get_ylim(), (-5, 800))
+        self.assertEqual([line.get_label() for line in comparison.lines], ["BM1", "BM2", "BM3"])
+
+    def test_case_three_points_two_queue_drops_at_first_marker(self):
+        axis = self.axes["buffer-occupancy-granularity-dt-2d1s.pdf"]
+        annotation = next(text for text in axis.texts if text.get_text() == "Packet Drops")
+        marker = next(line for line in axis.lines if line.get_marker() == "x")
+        self.assertEqual(annotation.xy[0], marker.get_xdata()[0])
+        self.assertAlmostEqual(annotation.xy[1], marker.get_ydata()[0] + 0.1)
+        self.assertEqual(annotation.get_position(), (0.35, 0.6))
+        self.assertEqual(annotation.get_ha(), "right")
+        route_admin = self.axes["buffer-occupancy-granularity-route-admin.pdf"]
+        self.assertNotIn("Packet Drops", _texts(route_admin))
+
+    def test_case_four_migration_times_and_axes(self):
+        for bm, left, time in (("dt", -30, 19), ("dt-2d", -40, 4)):
+            axis = self.axes[f"buffer-occupancy-reactive-{bm}.pdf"]
+            self.assertEqual(axis.get_xlim(), (left, 160))
+            self.assertEqual(axis.get_ylim(), (0, 3))
+            self.assertIn(rf"$t={time}\mu$s:" + "\nMigrate", _texts(axis))
+
+    def test_local_queue_states_override_reference_time(self):
+        with TemporaryDirectory() as tmp:
+            data = {"bm_logdir": Path(tmp), "sram_time_us": [0, 100], "sram_usage_mb": [0, 1]}
+            with self.assertWarnsRegex(UserWarning, "voq_state.csv"):
+                self.assertEqual(migration_point(data, 35)[0], 35)
+            (Path(tmp) / "voq_state.csv").write_text(
+                "Sample in Buffer,voq_state_0\n0,0\n10000,1\n"
+            )
+            self.assertEqual(migration_point(data, 35), (25, 0.25))
+
+
+if __name__ == "__main__":
+    unittest.main()

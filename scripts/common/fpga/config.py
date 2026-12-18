@@ -23,6 +23,7 @@ class ScenarioSpec:
     customizations: Mapping[Tuple[str, str], Callable] = field(
         default_factory=dict
     )
+    customize_drop_comparison: Callable | None = None
 
     @property
     def max_time_us(self) -> float:

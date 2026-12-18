@@ -130,6 +130,41 @@ Selecting `--case all` keeps the two panels of Figure 14 on a shared y-axis. The
 
 For Figures 26 and 30, the archived tables mark the paper formula with `hit_rate_definition=sram_over_total`. The plotter uses `SRAM dequeues / (SRAM dequeues + DRAM dequeues)` for those rows. Local ns-3 tables without that field retain the current formula, `1 - DRAM dequeues / SRAM dequeues`.
 
-The current scripts and captures reproduce the same FPGA plots from summaries and from raw inputs. Figures 3–7 can differ from the reference PDFs in ticks and annotations. The Scenario 1 queue transitions give a migration time of 29 µs in Figures 3(a) and 4(a), while the reference labels show 35 µs. The measured read/write averages round to 324/321 Gbps in Figure 3(b) and 203/479 Gbps in Figure 4(b).
-
 Shared colors, markers, and fills are defined in [styles.py](../scripts/common/styles.py). Font and line-width settings are in [paper.mplstyle](../scripts/common/paper.mplstyle). Legend placement, panel alignment, and PDF export are handled by [plotting.py](../scripts/common/plotting.py).
+
+### Motivation panels
+
+In `hybrid_buffer.tar`, `exp/plot-all.sh` launches `exp/plot.py` through Bazel.
+That entry point passes the registry in `exp/scenarios.py` to
+`exp/plotting/runner.py`. The runner calls the base renderers in
+`exp/plotting/renderers.py`, which read FPGA counters through `lib/fpga.py`.
+It then applies the functions registered by the scenario's `config.py`.
+
+For Figures 3–7 in this repository, [plot.py](../plot.py) calls the selected case's `plot.py`.
+Each case lists its policies and callbacks in `config.py`. The
+[FPGA renderers](../scripts/common/fpga/renderers.py) read the counters, draw
+the base curves, apply the matching callback, and save the panel. This workflow
+requires neither the tar file nor Bazel. BBM panels still use the separate
+[FPGA evaluation scripts](../scripts/evaluation/fpga/).
+
+| Case | Original scenario | Customizations |
+| --- | --- | --- |
+| 1 | `pathological` | [Migration and SRAM saturation](../scripts/motivation/case-1/buffer.py) and [DRAM throughput averages](../scripts/motivation/case-1/bandwidth.py) |
+| 2 | `differentiation` | [Drop markers](../scripts/motivation/case-2/buffer.py) and [three-policy comparison](../scripts/motivation/case-2/drop.py) |
+| 3 | `granularity` | [Drop markers for each queue allocation](../scripts/motivation/case-3/buffer.py) |
+| 4 | `reactive` | [Migration and drop markers](../scripts/motivation/case-4/buffer.py) |
+
+The archived panels use the original scripts' migration labels of 35 µs in
+Figures 3(a) and 4(a), and 19 µs and 4 µs in Figures 7(a) and 7(b).
+For local captures, [migration.py](../scripts/motivation/migration.py) uses
+the transitions in `voq_state.csv`. If that file is missing, the plotter
+warns and uses the paper's annotation time. The original case 1 capture
+gives 29 µs from the queue states. Figure 4(a) places the annotation above
+the legend to keep both labels legible. The measured read/write averages round to
+324/321 Gbps in Figure 3(b) and 203/479 Gbps in Figure 4(b), which differ
+from the reference PDF labels.
+
+Figure 5 uses a 280 µs window and a 4 MB occupancy limit for all three policies.
+As in the reference PDF, the peak of the large-DRAM trace in Figure 5(c)
+extends above that limit. The full trace is available in the
+[archived counters](data/motivation/case-2/large_dram/buffer-summary.csv).

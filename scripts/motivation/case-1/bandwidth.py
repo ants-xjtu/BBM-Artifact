@@ -1,185 +1,55 @@
-"""DRAM-bandwidth customizations for the pathological scenario."""
+"""Attainable DRAM bandwidth and window averages for Figures 3(b) and 4(b)."""
 
 import numpy as np
 
 from scripts.common import styles as palette
 
 
+def _attainable_bandwidth(ax, scenario):
+    limit = scenario.attain_dram_bandwidth_gbps
+    ax.axhline(limit, color=palette.ROSE, linestyle="--", linewidth=2, zorder=100)
+    ax.text(
+        scenario.max_time_us - 1, limit + 5, "Attainable Max Bandwidth",
+        ha="right", va="bottom", fontsize=22, fontweight="bold", color="black",
+    )
+
+
+def _label_averages(ax, data, *, read_x, write_x, read_offset, write_end, multiline):
+    read = data["read_gbps"]
+    write = data["write_gbps"]
+    read_time = data["read_time_us"]
+    write_time = data["write_time_us"]
+    read_mean = read[read_time.between(35, 85)].mean()
+    write_mean = write[write_time.between(35, write_end)].mean()
+
+    # The original panels position both labels relative to the read label's baseline.
+    read_height = np.interp(read_x, read_time, read)
+    write_height = np.interp(write_x, write_time, write)
+    style = dict(ha="center", va="bottom", fontsize=24, fontweight="bold", color="white")
+    ax.text(
+        read_x, read_height / 2 + read_offset,
+        r"Read: $\sim${:.0f}Gbps".format(read_mean), **style,
+    )
+    ax.text(
+        write_x, read_height + write_height / 2 - 50,
+        "Write: " + ("\n" if multiline else "") + r"$\sim${:.0f}Gbps".format(write_mean),
+        **style,
+    )
+
+
 def customize_dt_bandwidth(plot, data, scenario):
-    """Add the DRAM peak and average labels to DT bandwidth."""
-    peak_gbps = scenario.peak_dram_bandwidth_gbps
-    attain_gbps = scenario.attain_dram_bandwidth_gbps
-
-    plot.ax.set_ylim(0, peak_gbps * 1.1)
-
-    plot.ax.axhline(
-        peak_gbps,
-        color=palette.ROSE,
-        linestyle="-",
-        linewidth=2,
-        # label="Peak",
-        zorder=100,
+    plot.ax.legend(
+        loc="center left", fontsize=24, handlelength=1.2, labelspacing=0.2,
+        handletextpad=0.5,
     )
-    label_time_us = 55
-    plot.ax.text(
-        scenario.max_time_us - 1,
-        peak_gbps + 5,
-        r"Datasheet Peak",
-        ha="right",
-        va="bottom",
-        color="black",
-    )
-
-    plot.ax.axhline(
-        attain_gbps,
-        color=palette.ROSE,
-        linestyle="--",
-        linewidth=2,
-        # label="Peak",
-        zorder=100,
-    )
-    plot.ax.text(
-        scenario.max_time_us - 1,
-        attain_gbps - 5,
-        r"Attainable Max",
-        ha="right",
-        va="top",
-        color="black",
-    )
-
-
-    average_start_us = 35
-    average_end_us = 85
-    label_time_us = 55
-    read_window = (
-        (data["read_time_us"] >= average_start_us)
-        & (data["read_time_us"] <= average_end_us)
-    )
-    write_window = (
-        (data["write_time_us"] >= average_start_us)
-        & (data["write_time_us"] <= average_end_us)
-    )
-    average_read_gbps = data["read_gbps"][read_window].mean()
-    average_write_gbps = data["write_gbps"][write_window].mean()
-    read_at_label = np.interp(
-        label_time_us, data["read_time_us"], data["read_gbps"]
-    )
-    write_at_label = np.interp(
-        label_time_us, data["write_time_us"], data["write_gbps"]
-    )
-
-    plot.ax.text(
-        label_time_us,
-        read_at_label / 2,
-        r"Read: $\sim${:.0f}Gbps".format(average_read_gbps),
-        ha="center",
-        va="bottom",
-        color="white",
-    )
-    plot.ax.text(
-        label_time_us,
-        read_at_label + write_at_label / 2 - 50,
-        r"Write: $\sim${:.0f}Gbps".format(average_write_gbps),
-        ha="center",
-        va="bottom",
-        color="white",
-    )
-    label_time_us = 5
-    read_at_label = np.interp(
-        label_time_us, data["read_time_us"], data["read_gbps"]
-    )
-    write_at_label = np.interp(
-        label_time_us, data["write_time_us"], data["write_gbps"]
-    )
-    plot.ax.annotate(
-        "",
-        xy=(label_time_us, peak_gbps),
-        xytext=(label_time_us, attain_gbps),
-        arrowprops={
-            "arrowstyle": "<->, head_width=0.1, head_length=0.2",
-            "color": "0.25",
-            "linewidth": 1.2,
-        },
-    )
-    plot.ax.text(
-        label_time_us + 2,
-        (peak_gbps + attain_gbps)/2,
-        "Gap due to "
-        r"ACT/PRE, R-W Turnaround, Refresh, etc.",
-        ha="left",
-        va="center",
-        color=palette.BANDWIDTH_TEXT,
-        bbox={
-            "boxstyle": "round,pad=0.2",
-            "facecolor": "white",
-            "edgecolor": "none",
-            "alpha": 0.5,
-        },
+    _attainable_bandwidth(plot.ax, scenario)
+    _label_averages(
+        plot.ax, data, read_x=60, write_x=60, read_offset=0, write_end=85, multiline=False,
     )
 
 
 def customize_2d2s_bandwidth(plot, data, scenario):
-    peak_gbps = scenario.peak_dram_bandwidth_gbps
-    attain_gbps = scenario.attain_dram_bandwidth_gbps
-
-    plot.ax.set_ylim(0, peak_gbps * 1.1)
-
-    plot.ax.axhline(
-        attain_gbps,
-        color=palette.ROSE,
-        linestyle="--",
-        linewidth=2,
-        # label="Peak",
-        zorder=100,
+    _attainable_bandwidth(plot.ax, scenario)
+    _label_averages(
+        plot.ax, data, read_x=64, write_x=48, read_offset=-20, write_end=55, multiline=True,
     )
-    plot.ax.text(
-        scenario.max_time_us - 1,
-        attain_gbps + 5,
-        r"Attainable Max Bandwidth",
-        ha="right",
-        va="bottom",
-        color="black",
-    )
-
-    label_time_us = 64
-    average_start_us = 35
-    average_end_us = 85
-    read_window = (
-        (data["read_time_us"] >= average_start_us)
-        & (data["read_time_us"] <= average_end_us)
-    )
-    average_read_gbps = data["read_gbps"][read_window].mean()
-    read_at_label = np.interp(
-        label_time_us, data["read_time_us"], data["read_gbps"]
-    )
-    plot.ax.text(
-        label_time_us,
-        read_at_label / 2,
-        r"Read: $\sim${:.0f}Gbps".format(average_read_gbps),
-        ha="center",
-        va="bottom",
-        color="white",
-    )
-
-    label_time_us = 44
-    average_start_us = 35
-    average_end_us = 55
-    write_window = (
-        (data["write_time_us"] >= average_start_us)
-        & (data["write_time_us"] <= average_end_us)
-    )
-    average_write_gbps = data["write_gbps"][write_window].mean()
-    write_at_label = np.interp(
-        label_time_us, data["write_time_us"], data["write_gbps"]
-    )
-    plot.ax.text(
-        label_time_us,
-        read_at_label + write_at_label / 2 - 50,
-        r"Write: "
-        "\n"
-        r"$\sim${:.0f}Gbps".format(average_write_gbps),
-        ha="center",
-        va="bottom",
-        color="white",
-    )
-    peak_gbps = scenario.peak_dram_bandwidth_gbps

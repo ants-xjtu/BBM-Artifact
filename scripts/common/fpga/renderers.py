@@ -27,8 +27,6 @@ def render_drop_comparison(scenario, data_dir):
     data_dir = Path(data_dir).expanduser()
     data_by_bm = {}
     for bm in scenario.bms:
-        if bm == 'bbm':
-            continue
         bm_logdir = data_dir / bm
         try:
             data_by_bm[bm] = load_drop_data(bm_logdir)
@@ -49,7 +47,6 @@ def render_drop_comparison(scenario, data_dir):
             label=scenario.bm_display_names.get(bm, bm),
         )
 
-    plot.ax.spines["bottom"].set_zorder(0)
     plot.ax.set_xlim(0, scenario.max_time_us)
     plot.ax.set_ylim(0, scenario.max_drops_kb)
     plot.ax.set_xlabel(r"Time ($\mu$s)")
@@ -141,6 +138,8 @@ def render_drop_comparison_figure(
 
     try:
         plot, _ = render_drop_comparison(scenario, data_dir)
+        if scenario.customize_drop_comparison is not None:
+            scenario.customize_drop_comparison(plot, scenario)
         output = output_dir / "packet-drop-comparison-{}.pdf".format(
             scenario.name
         )

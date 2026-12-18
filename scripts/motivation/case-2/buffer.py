@@ -1,23 +1,14 @@
-from scripts.common.fpga.drop_markers import annotate_packet_drops
+"""SRAM drop markers for the three placement policies in Figure 5."""
+
+from scripts.common.fpga.drop_markers import annotate_packet_drops, visible_drops
 
 
-LARGE_DRAM_MAX_BUFFER_MB = 4.5
-
-
-def customize_dt_buffer(plot, data, scenario):
-    annotate_packet_drops(
-        plot,
-        data,
-        scenario,
-        annotation_xytext=(0.3, 0.45),
-        max_markers=2,
-    )
-
-
-def customize_large_dram_buffer(plot, data, scenario):
-    customize_dt_buffer(plot, data, scenario)
-    plot.ax.set_ylim(0, LARGE_DRAM_MAX_BUFFER_MB)
-
-
-def customize_small_dram_buffer(plot, data, scenario):
-    customize_dt_buffer(plot, data, scenario)
+def customize_buffer(plot, data, scenario):
+    times, occupancy = visible_drops(data, scenario)
+    if times.size:
+        annotate_packet_drops(
+            plot, times, occupancy,
+            markevery=max(1, times.size // 2),
+            target=(times[-1] + 2, occupancy[-1]),
+            position=(0.3, 0.45),
+        )

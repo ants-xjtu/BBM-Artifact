@@ -9,5 +9,5 @@ from . import config
 def render(data: Path, output: Path) -> None:
     """Render Figure 7 from one case 4 capture directory."""
     data, output = Path(data), Path(output)
-    for bm in ("dt", "dt-2d"):
+    for bm in config.SCENARIO.bms:
         render_figure(config.SCENARIO, "buffer", bm, data, output)

@@ -1,20 +1,17 @@
-"""Configuration for the reactive scenario."""
+"""Reactive queue migration in Figure 7."""
 
-from .buffer import customize_buffer
-from .buffer import customize_dt_buffer
-from .buffer import customize_proactive_buffer
 from scripts.common.fpga.config import ScenarioSpec
+from .buffer import customize_2d_buffer, customize_dt_buffer
 
 
 SCENARIO = ScenarioSpec(
     name="reactive",
-    bms=("dt", "dt-2d", "bbm"),
+    bms=("dt", "dt-2d"),
     max_time_s=160e-6,
-    max_buffer_bytes=2 * 1024 * 1024,
+    max_buffer_bytes=3 * 1024 * 1024,
     max_drops_kb=1000,
     customizations={
         ("buffer", "dt"): customize_dt_buffer,
-        ("buffer", "dt-2d"): customize_proactive_buffer,
-        ("buffer", "bbm"): customize_buffer,
+        ("buffer", "dt-2d"): customize_2d_buffer,
     },
 )

@@ -1,0 +1,52 @@
+"""Queue migration annotations shared by the pathological and reactive cases."""
+
+from pathlib import Path
+import warnings
+
+import numpy as np
+
+from scripts.common import styles as palette
+from scripts.common.fpga.queue_events import migration_time_us
+
+
+PAPER_CAPTURES = Path(__file__).resolve().parents[2] / "paper/data/motivation"
+
+
+def migration_point(data, paper_time_us):
+    """Use the paper's annotation time for archived plots and VOQ events for new runs."""
+    capture = data["bm_logdir"].resolve()
+    if capture.is_relative_to(PAPER_CAPTURES):
+        time_us = paper_time_us
+    elif (capture / "voq_state.csv").is_file():
+        time_us = migration_time_us(capture)
+    else:
+        warnings.warn(
+            f"No voq_state.csv in {capture}. Using the paper's {paper_time_us} µs "
+            "migration annotation.",
+            stacklevel=2,
+        )
+        time_us = paper_time_us
+    return time_us, np.interp(time_us, data["sram_time_us"], data["sram_usage_mb"])
+
+
+def annotate_migration(plot, time_us, target_mb, label, position, *, ha="left"):
+    plot.ax.axvline(time_us, color=palette.GOLD, linestyle="dashed", linewidth=1.6, zorder=200)
+    plot.ax.annotate(
+        rf"$t={time_us}\mu$s:" + "\n" + label,
+        xy=(time_us, target_mb),
+        xytext=position,
+        ha=ha,
+        va="center",
+        color=palette.PHASE_TEXT,
+        fontsize=22,
+        fontweight="bold",
+        bbox={
+            "boxstyle": "round,pad=0.3",
+            "facecolor": palette.PHASE_FACE,
+            "edgecolor": palette.GOLD,
+            "linewidth": 1.2,
+            "alpha": 0.5,
+        },
+        arrowprops={"arrowstyle": "->", "color": palette.GOLD, "linewidth": 1.6},
+        zorder=201,
+    )
