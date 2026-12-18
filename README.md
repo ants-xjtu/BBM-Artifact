@@ -1,6 +1,6 @@
 # BBM Artifact
 
-Use this artifact to compare BBM with other switch buffer management policies. The [archived summaries](paper/data/) let you redraw **all 64 experimental panels across 24 figures**. You can also [rerun ns-3](#set-up-ns-3) or [analyze FPGA measurements](#plot-fpga-measurements).
+Use this artifact to compare BBM with other switch buffer management policies. The [archived summaries](paper/data/) let you redraw **all 64 experimental panels across 24 figures**. You can also [rerun ns-3](#set-up-ns-3), [run FPGA experiments](#run-fpga-experiments), or [analyze existing captures](#plot-fpga-measurements).
 
 ## Getting Started Instructions
 
@@ -40,16 +40,18 @@ In `figures/evaluation/ns3/mawi-trace/`, compare `quick-start-fig14a.pdf` with t
 ### Repository layout
 
 ```text
-run.py            Run ns-3 cases and summarize raw records
+run.py            Run ns-3 workloads or FPGA scenarios and process their results
 plot.py           Render selected scenarios as paper panels
 ns3/              Simulator submodule with Ramulator and analysis tools
 ns3/results/      Raw records from local simulations
 fpga/             BBM FPGA implementation submodule
+bitstreams/       Prebuilt and locally built FPGA files by scenario and method
 scripts/          Plotting and summary code grouped by paper section
 scripts/common/   Shared plotting helpers, data readers and FPGA converter
+scripts/fpga/     FPGA runner and pinned source revisions
 paper/data/       Archived inputs grouped by paper section
 paper/panels.tsv  Scenario, plotting script, and filename for each panel
-results/          Local summaries and user-supplied FPGA captures
+results/          Local summaries, FPGA runs and user-supplied captures
 figures/          Reference and generated PDFs by section and experiment
 ```
 
@@ -96,7 +98,11 @@ reads one subdirectory per workload under `results/appendix/themis-sweep/`.
 | `crosscheck` | 24, 25 | Scenario 2 FPGA and ns-3 measurements for `bbm` and `dt` | 8 |
 | `all` | All listed panels | All available cases | 64 |
 
-Pass `--case` once with a single name or `all`. Use `python run.py --list` to list the three ns-3 cases and `python plot.py --list` to see the [FPGA scenarios](#plot-fpga-measurements) as well.
+Pass `--case` once with a single name or `all`. Use `python run.py --list` for the
+three ns-3 workloads and four FPGA scenarios. `python plot.py --list` also
+includes `crosscheck`. In `run.py`, `--case all` alone runs ns-3. Adding
+`--bitstream prebuilt` or `--bitstream build` to `--case all` runs all 15 FPGA
+experiments only. The `-j` and `--process-only` options apply only to ns-3.
 
 The [figure index](paper/FIGURES.md) links to the reference PDF and plotting script for each experimental panel.
 
@@ -178,13 +184,54 @@ Replace `all` with one ns-3 case to reprocess just that workload. The
 without rerunning the simulator. The summaries in `paper/data/` cannot
 substitute for raw records.
 
-### Get the FPGA implementation
+### Run FPGA experiments
 
-With SSH read access to [BBM-fpga](https://github.com/ants-xjtu/BBM-fpga), check out the recorded revision in `fpga/` with the following command.
+Each scenario runs every method in its [table row](#choose-an-experiment)
+sequentially. Preview the commands without hardware, submodules or bitstreams.
+
+```bash
+python run.py --case scenario-1 --dry-run
+python run.py --case all --bitstream prebuilt --dry-run
+```
+
+**A live run reprograms the FPGA.** Keep the Python environment active, put
+`vivado` on `PATH`, and connect exactly one hardware target with one XCU50
+device to the hardware server at `localhost:3121`. Use Bash and initialize the
+[FPGA submodule](https://github.com/ants-xjtu/BBM-fpga) with SSH read access.
 
 ```bash
 git submodule update --init --recursive -- fpga
 ```
+
+**Prebuilt images (default).** Supply a matching `hb_switch.bit` and
+`hb_switch.ltx` from the same build in each `bitstreams/scenario-N/<method>/`
+directory for the selected scenario. The repository includes empty directories.
+Missing pairs stop the run before the first board operation. You can skip the
+submodule checkout if your bundle includes the [runtime files](scripts/fpga/runtime.sha256)
+under `bitstreams/runtime/`. The runner checks the bundled scripts against these
+SHA-256 digests before executing them.
+
+```bash
+python run.py --case scenario-1
+python plot.py --case scenario-1 --reproduce
+```
+
+**Build from source.** With Git, Make, Vivado and the FPGA submodule available,
+use `--bitstream build` to rebuild and run every method. The runner checks out
+each [pinned revision](scripts/fpga/variants.json) in a fresh local clone and
+saves the pair under `bitstreams/scenario-N/<method>/build/`. This leaves the
+prebuilt files and the submodule checkout intact.
+
+```bash
+python run.py --case scenario-1 --bitstream build
+```
+
+Each run stores raw captures in `<method>/results/run/` and decoded CSVs in
+`decoded/<method>/` under `results/fpga-runs/scenario-N/run-*/`. Once every
+method passes validation, the runner switches the scenario's `current` link.
+The plotter follows the links in `results/motivation/scenario-N/`. Move any
+manual method directories or links, conflicting section-specific measurements
+and `port-utilization.tsv` aside before running that scenario.
 
 ### Plot FPGA measurements
 
@@ -195,9 +242,9 @@ python plot.py --case scenario-1 --quick-start
 python plot.py --case crosscheck --quick-start
 ```
 
-For a local run, keep each exported experiment together. Place or link its
-directory at `results/motivation/scenario-N/<method>/`, including `bbm`. For
-example, link the three scenario 1 experiment directories and run the plotter.
+To import existing measurements manually, place or link each complete export at
+`results/motivation/scenario-N/<method>/`, including `bbm`. For example, link
+the three scenario 1 experiment directories and run the plotter.
 
 ```bash
 ln -s /path/to/res/experiment-dt results/motivation/scenario-1/dt
