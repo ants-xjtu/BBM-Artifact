@@ -1,7 +1,12 @@
 __pycache__/
 *.py[cod]
 .venv/
-/figures/
+/figures/*/quick-start/
+/figures/*/reproduce/
+/figures/.plots-*/
+# Local outputs from the former flat layout
+/figures/*.pdf
+/figures/comparison/
 /results/**
 !/results/**/
 !/results/**/.gitkeep

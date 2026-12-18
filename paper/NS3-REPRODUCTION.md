@@ -6,7 +6,7 @@ On 18 December 2026, the MAWI and SNDlib reruns reproduced **all 112 distinct pa
 
 The run used ns-3 `619c09ba8` with Ramulator `4433a403`. Both workloads used the [128-port, 50 Gbps topology](../ns3/examples/hybrid-buffer/star-sim-backbone-tests/scenarios/topologyBackBoneStar128x50G.yaml) and its [32-channel HBM configuration](../ns3/examples/hybrid-buffer/star-sim-backbone-tests/scenarios/hbmStar32Ch.yaml). The `HBM_2Gbps` preset now derives the read-to-write interval after applying overrides. A check against the rebuilt shared library returned a 1 ns clock and `nRTW = nCL + nBL + 2 - nCWL = 7 + 2 + 2 - 7 = 4` cycles. The previous preset used 3 cycles.
 
-The [backbone commands](../README.md#rerun-the-backbone-experiments) ran in fresh output directories with 27 parallel jobs per workload. Each workload completed 27 policies at eight loads from 20% through 90%. Every row passed the check that transmitted packets equal received plus dropped packets. The comparison used the [archived summaries](data/evaluation/ns3/) for numeric values and the [original PDFs](figures/) for visual checks.
+The [backbone commands](../README.md#rerun-the-backbone-experiments) ran in fresh output directories with 27 parallel jobs per workload. Each workload completed 27 policies at eight loads from 20% through 90%. Every row passed the check that transmitted packets equal received plus dropped packets. The comparison used the [archived summaries](data/evaluation/ns3/) for numeric values and the [original PDFs](FIGURES.md) for visual checks.
 
 ## Main evaluation
 
@@ -14,10 +14,10 @@ The following packet-loss rates at 90% load match the paper. Figure 14 uses Them
 
 | Workload | BBM | DT-Hybrid | Themis | Occamy-Hybrid | LQD-Hybrid |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [MAWI](figures/fig14a.pdf) | 0.9666% | 15.4412% | 22.0693% | 12.7601% | 11.7214% |
-| [SNDlib](figures/fig14b.pdf) | 2.4534% | 17.8882% | 17.7224% | 12.2610% | 10.7582% |
+| [MAWI](../figures/evaluation/reference/fig14a.pdf) | 0.9666% | 15.4412% | 22.0693% | 12.7601% | 11.7214% |
+| [SNDlib](../figures/evaluation/reference/fig14b.pdf) | 2.4534% | 17.8882% | 17.7224% | 12.2610% | 10.7582% |
 
-BBM had zero loss through 80% load on both workloads. At 90% load, the MAWI ablation in [Figure 17(a)](figures/fig17a.pdf) went from 15.4412% for DT to 5.4213% with parallelism, 4.0642% with proactive migration, and 0.9666% with all BBM components. [Figure 17(b)](figures/fig17b.pdf) followed the same order at 17.8882%, 7.7209%, 6.1808%, and 2.4534%.
+BBM had zero loss through 80% load on both workloads. At 90% load, the MAWI ablation in [Figure 17(a)](../figures/evaluation/reference/fig17a.pdf) went from 15.4412% for DT to 5.4213% with parallelism, 4.0642% with proactive migration, and 0.9666% with all BBM components. [Figure 17(b)](../figures/evaluation/reference/fig17b.pdf) followed the same order at 17.8882%, 7.7209%, 6.1808%, and 2.4534%.
 
 The plotter rendered both backbone workloads together to share the Figure 14 scale. Figures 15, 16, and 29 used the existing local AI summary. The AI simulation was outside this rerun. Across Figures 14–17, all 224 plotted values matched, counting recurring series in each panel. All eight panels also matched the original PDFs pixel for pixel when rasterized with Poppler at 200 dpi.
 

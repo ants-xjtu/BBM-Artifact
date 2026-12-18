@@ -1,5 +1,6 @@
 """Regression checks for archived paper inputs and local capture compatibility."""
 
+import csv
 from importlib import import_module
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -22,14 +23,19 @@ DATA = plot.ROOT / "paper/data"
 
 
 class PaperDataTests(unittest.TestCase):
-    def test_plot_modes_share_output(self):
-        modes = [(["--quick-start"], "paper/data"), (["--reproduce"], "results"), ([], "results")]
-        for flags, source in modes:
+    def test_plot_modes_select_matching_inputs_and_outputs(self):
+        modes = [
+            (["--quick-start"], "paper/data", "quick-start"),
+            (["--reproduce"], "results", "reproduce"),
+            ([], "results", "reproduce"),
+        ]
+        for flags, source, mode in modes:
             argv = ["plot.py", "--case", "sndlib", *flags]
             with self.subTest(flags=flags), patch("sys.argv", argv), patch.object(plot, "publish") as publish:
                 plot.main()
                 publish.assert_called_once_with(
-                    ("sndlib",), (plot.ROOT / source).resolve(), (plot.ROOT / "figures").resolve()
+                    ("sndlib",), (plot.ROOT / source).resolve(),
+                    (plot.ROOT / "figures").resolve(), mode,
                 )
 
     def test_motivation_directories(self):
@@ -59,8 +65,59 @@ class PaperDataTests(unittest.TestCase):
             with self.subTest(selector=selector), patch("sys.argv", argv), patch.object(plot, "publish") as publish:
                 plot.main()
                 publish.assert_called_once_with(
-                    (selector,), DATA.resolve(), (plot.ROOT / "figures").resolve()
+                    (selector,), DATA.resolve(), (plot.ROOT / "figures").resolve(), "quick-start",
                 )
+
+    def test_publish_partitions_by_paper_section_and_mode(self):
+        def stage_panels(scenes, data, stage):
+            with (plot.ROOT / "paper/panels.tsv").open() as stream:
+                for row in csv.DictReader(stream, delimiter="\t"):
+                    if row["scenario"] in scenes:
+                        (stage / row["rendered_pdf"]).write_text(str(data))
+
+        with TemporaryDirectory() as tmp, patch.object(plot, "plot_scenarios", stage_panels):
+            output = Path(tmp)
+            reference = output / "evaluation/reference/fig14b.pdf"
+            reference.parent.mkdir(parents=True)
+            reference.write_text("original")
+            local = plot.ROOT / "results"
+
+            plot.publish(plot.PLOT_CASES, DATA, output, "quick-start")
+            plot.publish(("sndlib",), local, output, "reproduce")
+
+            self.assertEqual(reference.read_text(), "original")
+            self.assertEqual(len(list(output.glob("*/quick-start/*.pdf"))), 64)
+            self.assertEqual(len(list(output.glob("*/reproduce/*.pdf"))), 8)
+            self.assertEqual((output / "evaluation/quick-start/fig14b.pdf").read_text(), str(DATA))
+            self.assertEqual((output / "evaluation/reproduce/fig14b.pdf").read_text(), str(local))
+            self.assertTrue((output / "motivation/quick-start/fig03a.pdf").is_file())
+            self.assertTrue((output / "appendix/reproduce/fig26a.pdf").is_file())
+            self.assertFalse((output / "motivation/reproduce").exists())
+            self.assertFalse(list(output.glob("*.pdf")))
+
+    def test_missing_panels_preserve_previous_output(self):
+        def stage_one_panel(scenes, data, stage):
+            (stage / "backbone-sndlib-packet-loss.pdf").write_text("new")
+
+        with TemporaryDirectory() as tmp, patch.object(plot, "plot_scenarios", stage_one_panel):
+            output = Path(tmp)
+            previous = output / "evaluation/quick-start/fig14b.pdf"
+            previous.parent.mkdir(parents=True)
+            previous.write_text("previous")
+            with self.assertRaisesRegex(ValueError, "inconsistent with panels.tsv"):
+                plot.publish(("sndlib",), DATA, output, "quick-start")
+            self.assertEqual(previous.read_text(), "previous")
+            self.assertEqual(list(output.rglob("*.pdf")), [previous])
+
+    def test_publish_rejects_mode_directory_symlink(self):
+        with TemporaryDirectory() as tmp, patch.object(plot, "plot_scenarios") as render:
+            output = Path(tmp)
+            reference = output / "evaluation/reference"
+            reference.mkdir(parents=True)
+            (output / "evaluation/quick-start").symlink_to(reference, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                plot.publish(("sndlib",), DATA, output, "quick-start")
+            render.assert_not_called()
 
     def test_counter_round_trip(self):
         with TemporaryDirectory() as tmp:

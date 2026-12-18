@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Write plots to figures/, replacing PDFs with the same names."""
+"""Write panels to figures/<section>/quick-start/ or figures/<section>/reproduce/."""
 
 import argparse
+from collections import Counter
 import csv
 from importlib import import_module
 import os
@@ -75,26 +76,47 @@ def plot_scenarios(scenes, data, output):
                 plotter(THEMIS_SWEEP).render(ns3_directory(data, scene, THEMIS_SWEEP), output, scene)
 
 
-def publish(scenes, data, output):
-    os.environ.setdefault("MPLBACKEND", "Agg")
-
-    # Paper numbers are output names only. A scenario can supply panels for
-    # several figures, and one figure can combine several scenarios.
+def panel_outputs(scenes, output, mode):
+    """Use each reference's section and filename, even when a case spans sections."""
+    if mode not in ("quick-start", "reproduce"):
+        raise ValueError(f"Invalid output mode: {mode}")
+    files = {}
     with (ROOT / "paper/panels.tsv").open(encoding="utf-8", newline="") as stream:
-        panels = [row for row in csv.DictReader(stream, delimiter="\t") if row["scenario"] in scenes]
+        for row in csv.DictReader(stream, delimiter="\t"):
+            if row["scenario"] not in scenes:
+                continue
+            section, folder, filename = Path(row["pdf"]).relative_to("figures").parts
+            if section not in ("motivation", "evaluation", "appendix") or folder != "reference":
+                raise ValueError(f"Invalid reference path in panels.tsv: {row['pdf']}")
+            source = Path(row["rendered_pdf"]).name
+            target = output / section / mode / filename
+            if source in files or target in files.values():
+                raise ValueError(f"Duplicate panel in panels.tsv: {source} -> {target}")
+            files[source] = target
+    return files
+
+
+def publish(scenes, data, output, mode):
+    os.environ.setdefault("MPLBACKEND", "Agg")
+    files = panel_outputs(scenes, output, mode)
+    directories = Counter(target.parent for target in files.values())
+    for directory in directories:
+        # A symlink in either new path component could redirect writes into reference/.
+        if directory.resolve() != directory:
+            raise ValueError(f"Refusing to write PDFs through a symlink: {directory}")
     output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".plots-", dir=output) as tmp:
         stage = Path(tmp)
         plot_scenarios(scenes, data, stage)
-        files = [(stage / Path(row["rendered_pdf"]).name, output / Path(row["pdf"]).name)
-                 for row in panels]
-        expected = {source for source, _ in files}
-        actual = {pdf for pdf in stage.glob("*.pdf") if pdf.stat().st_size}
-        if expected != actual:
-            raise ValueError(f"PDFs inconsistent with panels.tsv: {sorted(p.name for p in expected ^ actual)}")
-        for source, target in files:
-            source.replace(target)
-    print(f"Wrote {len(files)} PDFs to {output}")
+        actual = {pdf.name for pdf in stage.glob("*.pdf") if pdf.stat().st_size}
+        if files.keys() != actual:
+            raise ValueError(f"PDFs inconsistent with panels.tsv: {sorted(files.keys() ^ actual)}")
+        for directory in directories:
+            directory.mkdir(parents=True, exist_ok=True)
+        for source, target in files.items():
+            (stage / source).replace(target)
+    for directory, count in directories.items():
+        print(f"Wrote {count} PDFs to {directory}")
 
 
 def main():
@@ -108,13 +130,14 @@ def main():
     parser.set_defaults(quick_start=False)
     args = parser.parse_args()
     cases = selected_cases(parser, args, PLOT_CASES)
+    mode = "quick-start" if args.quick_start else "reproduce"
     data = (ROOT / ("paper/data" if args.quick_start else "results")).resolve()
     output = (ROOT / "figures").resolve()
     protected = (data, ROOT / "scripts", ROOT / "paper", ROOT / "ns3", ROOT / "results")
     if output == ROOT or any(output.is_relative_to(path) for path in protected):
         parser.error(f"Refusing to write PDFs to protected directory {output}")
     try:
-        publish(tuple(available_cases(cases, data)), data, output)
+        publish(tuple(available_cases(cases, data)), data, output, mode)
     except (OSError, ValueError, ImportError) as exc:
         parser.exit(1, f"plot.py: {exc}\n")
 
