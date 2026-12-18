@@ -22,9 +22,13 @@ DATA = plot.ROOT / "paper/data"
 class PaperDataTests(unittest.TestCase):
     def test_motivation_directories(self):
         self.assertEqual(tuple(plot.available_cases(plot.PLOT_CASES, DATA)), plot.PLOT_CASES)
+        for case in plot.FPGA:
+            self.assertEqual(plot.fpga_directory(DATA, case), DATA / "fpga" / case)
+        self.assertEqual(plot.fpga_directory(DATA, "crosscheck"), DATA / "fpga/motivation-2")
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for directory in ("fpga-results/motivation_2", "fpga/motivation_2", "fpga/differentiation"):
+            for directory in ("fpga-results/motivation_2", "fpga/motivation_2",
+                              "fpga/differentiation", "fpga/motivation-2"):
                 path = root / directory
                 (path / "dt").mkdir(parents=True)
                 (path / "dt/port.csv").touch()
@@ -48,8 +52,8 @@ class PaperDataTests(unittest.TestCase):
                 self.assertEqual(read_dropped(source).dropped_bytes.tolist(), [0, 16 * 8192])
 
     def test_migration_drops_and_port_windows(self):
-        self.assertEqual(migration_time_us(DATA / "fpga/pathological/dt"), 29)
-        path = DATA / "fpga/differentiation"
+        self.assertEqual(migration_time_us(DATA / "fpga/motivation-1/dt"), 29)
+        path = DATA / "fpga/motivation-2"
         for method, kib in (("dt", 440), ("small_dram", 696), ("large_dram", 0)):
             drops = read_dropped(path / method)
             self.assertEqual(drops.loc[drops.clk == 300 * 400, "dropped_bytes"].item(), kib * 1024)

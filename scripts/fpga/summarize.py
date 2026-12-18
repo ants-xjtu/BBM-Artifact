@@ -85,9 +85,9 @@ def summarize(source: Path, output: Path) -> None:
     analysis = source / "analysis"
     if not fpga.is_dir() or not analysis.is_dir():
         raise ValueError("source must contain fpga-results/ and analysis/")
-    for case, scenario in FPGA.items():
+    for case in FPGA:
         scenario_source = fpga / case.replace("-", "_")
-        scenario_target = output / scenario
+        scenario_target = output / case
         scenario_target.mkdir(parents=True, exist_ok=True)
         port_table = analysis / PORT_TABLES[case]
         ports = pd.read_csv(port_table, sep="\t")

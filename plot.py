@@ -23,8 +23,12 @@ def fpga_directory(data, case):
             return dedicated
         case = "motivation-2"
     native = case.replace("-", "_")
-    candidates = (data / "fpga" / FPGA[case], data / "fpga" / native,
-                  data / "fpga-results" / native)
+    candidates = (
+        data / "fpga" / case,
+        data / "fpga" / FPGA[case],  # Legacy scenario directory.
+        data / "fpga" / native,
+        data / "fpga-results" / native,
+    )
     return next((path for path in candidates if any(path.glob("*/*.csv"))), candidates[0])
 
 

@@ -152,11 +152,13 @@ python plot.py --case crosscheck --quick-start
 
 For your own measurements, keep each method in a separate directory and select its case.
 
-- `python plot.py --case motivation-1 --reproduce` reads `results/fpga/pathological/<method>/`.
-- `python plot.py --case motivation-2 --reproduce` reads `results/fpga/differentiation/<method>/`.
-- `python plot.py --case motivation-3 --reproduce` reads `results/fpga/granularity/<method>/`.
-- `python plot.py --case motivation-4 --reproduce` reads `results/fpga/reactive/<method>/`.
+- `python plot.py --case motivation-1 --reproduce` reads `results/fpga/motivation-1/<method>/`.
+- `python plot.py --case motivation-2 --reproduce` reads `results/fpga/motivation-2/<method>/`.
+- `python plot.py --case motivation-3 --reproduce` reads `results/fpga/motivation-3/<method>/`.
+- `python plot.py --case motivation-4 --reproduce` reads `results/fpga/motivation-4/<method>/`.
 
-The plotter also accepts the archive's original names, such as `results/fpga/motivation_1/<method>/` or `results/fpga-results/motivation_1/<method>/`. It checks the named scenario directory first. For `crosscheck`, put the ns-3 tables under `results/crosscheck/ns3/`. The plotter reuses Scenario 2 FPGA data unless you supply dedicated captures under `results/crosscheck/fpga/`.
+The plotter checks these directories first. It also accepts the [legacy scenario names](paper/README.md#fpga-captures) and the ZIP's original names, such as `results/fpga/motivation_1/` or `results/fpga-results/motivation_1/`.
+
+For `crosscheck`, put the ns-3 tables under `results/crosscheck/ns3/`. The plotter reuses the `bbm` and `dt` captures from `fpga/motivation-2/` unless you supply dedicated captures under `results/crosscheck/fpga/`.
 
 An explicit case requires its inputs. With `--case all`, missing FPGA scenarios and comparisons are reported and skipped. Incomplete captures can still cause an error. See the [capture file list](paper/README.md#fpga-captures) and [reproducibility notes](paper/README.md#reproducibility-notes).
