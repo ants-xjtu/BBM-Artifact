@@ -22,6 +22,8 @@ METHODS = (
     ("occamy", "Occamy-Hybrid"),
     ("pushout", "LQD-Hybrid"),
 )
+# The extra Figure 29 runs provide completion records without switch loss data.
+CCT_ONLY_METHODS = set(themis.METHODS) - {key for key, _ in METHODS}
 
 
 def _summary(path: Path) -> list[dict[str, str]]:
@@ -57,22 +59,24 @@ def _rows(path: Path, methods) -> dict[tuple[int, str], dict[str, str]]:
         key = (size, method)
         if key in selected:
             raise ValueError(f"{path}:{number}: duplicate {scenario}/{method}")
-        if None in row or None in row.values() or row["status"] != "OK":
+        cct_only = row["status"] == "CCT_ONLY" and method in CCT_ONLY_METHODS
+        if None in row or None in row.values() or (row["status"] != "OK" and not cct_only):
             raise ValueError(f"{path}:{number}: status is not OK")
         try:
             group = int(row["group_size"])
             message_size = int(row["message_size_mb"])
             avg_jct = float(row["avg_jct_ns"])
             max_jct = float(row["max_jct_ns"])
-            avg_loss = float(row["avg_switch_loss_rate"])
-            worst_loss = float(row["worst_switch_loss_rate"])
+            if not cct_only:
+                avg_loss = float(row["avg_switch_loss_rate"])
+                worst_loss = float(row["worst_switch_loss_rate"])
         except (TypeError, ValueError) as exc:
             raise ValueError(f"{path}:{number}: invalid numeric summary field") from exc
         if group != GROUP_SIZE or message_size != size:
             raise ValueError(f"{path}:{number}: invalid scenario dimensions")
         if not 0 < avg_jct <= max_jct < math.inf:
             raise ValueError(f"{path}:{number}: invalid completion times")
-        if not 0 <= avg_loss <= worst_loss <= 1:
+        if not cct_only and not 0 <= avg_loss <= worst_loss <= 1:
             raise ValueError(f"{path}:{number}: invalid switch loss rates")
         selected[key] = row
     for size in MESSAGE_SIZES:

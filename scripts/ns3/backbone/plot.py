@@ -59,7 +59,7 @@ def _read(path, methods):
     return selected
 
 
-def _worst_port_hit_rates(path):
+def _worst_port_hit_rates(path, *, sram_over_total=False):
     """Sum Themis dequeue counters across priorities and epochs before taking the minimum."""
     required = {"bm", "port", "sram_unique_dequeue_pkts", "dram_unique_dequeue_pkts"}
     by_method = {bm: {} for bm in HIT_METHODS}
@@ -88,7 +88,10 @@ def _worst_port_hit_rates(path):
                 raise ValueError(f"{path}:{reader.line_num}: {error}") from error
     rates = {}
     for bm, by_port in by_method.items():
-        active = [1 - dram / sram for sram, dram in by_port.values() if sram > 0]
+        # The paper counted SRAM and DRAM dequeues separately. Local ns-3
+        # summaries count DRAM dequeues as a subset of all SRAM dequeues.
+        active = [sram / (sram + dram) if sram_over_total else 1 - dram / sram
+                  for sram, dram in by_port.values() if sram > 0]
         if not active:
             raise ValueError(f"{path}: no port has a positive dequeue count for {bm}")
         rates[bm] = min(active)
@@ -102,7 +105,11 @@ def _worst_port_curves(rows, by_load):
         label = rows[themis.ORIGINAL, load]["load_label"]
         if not label or label != rows[SELECTED_THEMIS, load]["load_label"]:
             raise ValueError(f"{by_load}: inconsistent Themis load labels at {load}%")
-        rates = _worst_port_hit_rates(by_load / label / "voq-hit-rate-summary.csv")
+        definitions = {rows[bm, load].get("hit_rate_definition", "") for bm in HIT_METHODS}
+        if definitions not in ({""}, {"sram_over_total"}):
+            raise ValueError(f"{by_load}: inconsistent or unknown hit-rate definition at {load}%")
+        rates = _worst_port_hit_rates(by_load / label / "voq-hit-rate-summary.csv",
+                                      sram_over_total="sram_over_total" in definitions)
         for bm in HIT_METHODS:
             curves[bm].append(100 * rates[bm])
     return curves

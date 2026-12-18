@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plot cases from results/ or paper/data/. With --case all, skip FPGA cases without captures."""
+"""Plot ns-3, FPGA motivation, and crosscheck panels from results/ or paper/data/."""
 
 import argparse
 import csv
@@ -9,28 +9,40 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 
-from scripts.cases import BACKBONE, NS3_CASES, add_case_argument, selected_cases
+from scripts.cases import BACKBONE, FPGA, NS3_CASES, add_case_argument, selected_cases
 
 ROOT = Path(__file__).resolve().parent
-FPGA = {
-    "motivation-1": "pathological",
-    "motivation-2": "differentiation",
-    "motivation-3": "granularity",
-    "motivation-4": "reactive",
-}
-PLOT_CASES = (*NS3_CASES, *FPGA)
+PLOT_CASES = (*NS3_CASES, *FPGA, "crosscheck")
+
+
+def fpga_directory(data, case):
+    """Select one complete directory layout, never mixing individual captures."""
+    if case == "crosscheck":
+        dedicated = data / "crosscheck" / "fpga"
+        if any(dedicated.glob("*/*.csv")):
+            return dedicated
+        case = "motivation-2"
+    native = case.replace("-", "_")
+    candidates = (data / "fpga" / FPGA[case], data / "fpga" / native,
+                  data / "fpga-results" / native)
+    return next((path for path in candidates if any(path.glob("*/*.csv"))), candidates[0])
 
 
 def available_cases(cases, data):
-    # The archive can contain only ns-3 summaries. A partial capture must still
-    # reach its plotter so that missing files are reported.
+    # A partial capture must still reach its plotter to report missing files.
     for case in cases:
-        if case in FPGA:
-            directory = data / "fpga" / FPGA[case]
-            if not any(directory.glob("*/*.csv")):
+        if case in FPGA or case == "crosscheck":
+            directory = fpga_directory(data, case)
+            if case == "crosscheck" and not any((data / "crosscheck/ns3").glob("*.csv")):
+                missing = f"no ns-3 summaries under {data / 'crosscheck/ns3'}"
+            elif not any(directory.glob("*/*.csv")):
+                missing = f"no FPGA inputs under {directory}"
+            else:
+                missing = None
+            if missing:
                 if len(cases) == 1:
-                    raise FileNotFoundError(f"No FPGA captures for {case} under {directory}")
-                print(f"Skipping {case} because {directory} has no FPGA captures.", file=sys.stderr)
+                    raise FileNotFoundError(f"{case}: {missing}")
+                print(f"Skipping {case} because there are {missing}.", file=sys.stderr)
                 continue
         yield case
 
@@ -54,7 +66,11 @@ def plot_scenarios(scenes, data, output):
             if scene in FPGA:
                 dataset = FPGA[scene]
                 module = import_module(f"scripts.fpga.{dataset}.plot")
-                module.render(data / "fpga" / dataset, output)
+                module.render(fpga_directory(data, scene), output)
+            elif scene == "crosscheck":
+                from scripts.crosscheck.plot import render
+
+                render(data / scene, output, fpga_dir=fpga_directory(data, scene))
             else:
                 from scripts.ns3.leaf_spine_ai.plot import render
 

@@ -7,11 +7,11 @@ import numpy as np
 import pandas as pd
 
 from scripts.common import styles as palette
+from scripts.fpga.common.data import read_usage
 import scripts.common.plotting as myplot
 
 
 CLOCK_MHZ = 400.0
-CELL_BYTES = 512.0
 BYTES_PER_MB = 1_000_000.0
 OCCUPANCY_WINDOW_US = 160.0
 THROUGHPUT_AVERAGE_US = 5
@@ -48,21 +48,11 @@ def _save(plot, output_dir: Path, filename: str) -> Path:
 def _occupancy_data(data_dir: Path, memory: str) -> pd.DataFrame:
     if memory not in ("sram", "dram"):
         raise ValueError("unknown memory tier: {}".format(memory))
-    df = _csv(data_dir, "bbm", "{}_buffer_usage.csv".format(memory))
-    required = {"Sample in Buffer", "{}_usage".format(memory)}
-    if not required.issubset(df.columns):
-        raise ValueError(
-            "Scenario 4 {} trace lacks columns {}".format(
-                memory.upper(),
-                sorted(required - set(df.columns)),
-            )
-        )
+    df = read_usage(data_dir / "bbm", memory)
     result = pd.DataFrame(
         {
-            "time_us": df["Sample in Buffer"] / CLOCK_MHZ,
-            "usage_mb": (
-                df["{}_usage".format(memory)] * CELL_BYTES / BYTES_PER_MB
-            ),
+            "time_us": df["clk"] / CLOCK_MHZ,
+            "usage_mb": df["usage"] / BYTES_PER_MB,
         }
     )
     if not np.isfinite(result.to_numpy(dtype=float)).all():

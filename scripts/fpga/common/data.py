@@ -1,6 +1,7 @@
 """Shared CSV readers and unit conversions for the FPGA scenarios."""
 
 import os
+from pathlib import Path
 
 import pandas as pd
 
@@ -35,9 +36,22 @@ def read_fpga_csv(logfile):
     return df
 
 
+def _read_decimal_counter(path, counter, sample='sample'):
+    """Read decoded counters without skipping the first sample as a radix row."""
+    df = pd.read_csv(path, usecols=[sample, counter], dtype='int64')
+    df = df.rename(columns={sample: 'clk', counter: 'out'})
+    if df.empty or (df < 0).any().any() or not df.clk.diff().iloc[1:].eq(1).all():
+        raise ValueError(f'Invalid counter values or nonconsecutive samples in {path}')
+    df['time'] = df['clk'] / clock_frequency
+    return df
+
+
 def read_dropped(logdir):
-    logfile = os.path.join(logdir, 'total_dropped_pkt.csv')
-    df = read_fpga_csv(logfile)
+    summary = Path(logdir) / 'buffer-summary.csv'
+    if summary.is_file():
+        df = _read_decimal_counter(summary, 'dropped_packets')
+    else:
+        df = read_fpga_csv(Path(logdir) / 'total_dropped_pkt.csv')
     df = df.rename(columns={
         'out': 'n_dropped',
     })
@@ -46,18 +60,28 @@ def read_dropped(logdir):
     return df
 
 
-def read_dram_usage(logdir):
-    logfile = os.path.join(logdir, 'dram_usage.csv')
-    df = read_fpga_csv(logfile)
+def read_usage(logdir, memory):
+    directory = Path(logdir)
+    summary = directory / 'buffer-summary.csv'
+    decoded = directory / f'{memory}_buffer_usage.csv'
+    if summary.is_file():
+        df = _read_decimal_counter(summary, f'{memory}_cells')
+    elif decoded.is_file():
+        # BBM in scenarios 1 and 4 already exports decimal cells.
+        df = _read_decimal_counter(decoded, f'{memory}_usage', 'Sample in Buffer')
+    else:
+        df = read_fpga_csv(directory / f'{memory}_usage.csv')
     df['usage'] = df['out'] * cell_size
     return df
+
+
+def read_dram_usage(logdir):
+    return read_usage(logdir, 'dram')
 
 
 def read_sram_usage(logdir):
-    logfile = os.path.join(logdir, 'sram_usage.csv')
-    df = read_fpga_csv(logfile)
-    df['usage'] = df['out'] * cell_size
-    return df
+    return read_usage(logdir, 'sram')
+
 
 def read_dram_throughput(logfile):
     df = pd.read_csv(logfile)

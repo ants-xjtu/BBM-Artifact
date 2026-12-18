@@ -8,10 +8,10 @@ import pandas as pd
 
 import scripts.common.plotting as myplot
 from scripts.fpga.common.config import DEFAULT_ATTAIN_DRAM_BANDWIDTH_BPS
+from scripts.fpga.common.data import read_usage
 
 
 CLOCK_MHZ = 400.0
-CELL_BYTES = 512.0
 BYTES_PER_MIB = 1024.0 * 1024.0
 WINDOW_US = 100.0
 PEAK_DRAM_GBPS = 800.0
@@ -29,10 +29,10 @@ def _csv(data_dir: Path, bm: str, filename: str) -> pd.DataFrame:
 
 
 def _occupancy_data(data_dir: Path, memory: str) -> dict[str, pd.Series]:
-    df = _csv(data_dir, "bbm", "{}_buffer_usage.csv".format(memory))
+    df = read_usage(data_dir / "bbm", memory)
     return {
-        "time_us": df["Sample in Buffer"] / CLOCK_MHZ,
-        "usage_mib": df["{}_usage".format(memory)] * CELL_BYTES / BYTES_PER_MIB,
+        "time_us": df["clk"] / CLOCK_MHZ,
+        "usage_mib": df["usage"] / BYTES_PER_MIB,
     }
 
 

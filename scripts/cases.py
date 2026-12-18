@@ -2,6 +2,12 @@
 
 BACKBONE = ("sndlib", "mawi-trace")
 NS3_CASES = (*BACKBONE, "leaf-spine-ai")
+FPGA = {
+    "motivation-1": "pathological",
+    "motivation-2": "differentiation",
+    "motivation-3": "granularity",
+    "motivation-4": "reactive",
+}
 
 
 def add_case_argument(parser, cases):

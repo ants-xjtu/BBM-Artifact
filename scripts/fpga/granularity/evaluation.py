@@ -27,13 +27,6 @@ from scripts.fpga.common.accumulation_phase import (
 JOINT_ACCUMULATION_END_US = 120.0
 
 
-def _source(data_dir, method, filename):
-    path = Path(data_dir) / method / filename
-    if not path.is_file():
-        raise ValueError(f"missing Scenario 3 source: {path}")
-    return path
-
-
 def _visible(time_us, values):
     data = pd.DataFrame({"time_us": np.asarray(time_us, dtype=float),
                          "value": np.asarray(values, dtype=float)})
@@ -49,9 +42,7 @@ def _visible(time_us, values):
 def load_occupancy(data_dir, memory):
     if memory not in MEMORIES:
         raise ValueError(f"unknown memory: {memory}")
-    path = _source(data_dir, "bbm", f"{memory}_usage.csv")
-    reader = {"sram": fpga.read_sram_usage, "dram": fpga.read_dram_usage}[memory]
-    df = reader(path.parent)
+    df = fpga.read_usage(Path(data_dir) / "bbm", memory)
     return _visible(df.time * 1e6, df.usage / 1_000_000)
 
 

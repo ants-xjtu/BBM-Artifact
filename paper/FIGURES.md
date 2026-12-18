@@ -1,6 +1,6 @@
 # Paper figures and plotting scripts
 
-Figure and page numbers follow the USENIX manuscript. Select a panel to open its reference PDF or a scenario to view its plotting script. See the [data guide](README.md) for the inputs each scenario needs. Figures 24 and 25 are archived references and are not selected by the current command-line cases.
+Figure and page numbers follow the USENIX manuscript. Select a panel to open its reference PDF or a scenario to view its plotting script. See the [data guide](README.md) for the inputs each scenario needs. Use `python plot.py --case crosscheck --quick-start` to draw Figures 24 and 25.
 
 | Figure | Page | Description | Paper panels | Plotting scripts |
 | --- | --- | --- | --- | --- |

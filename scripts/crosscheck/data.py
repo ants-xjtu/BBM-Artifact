@@ -65,7 +65,7 @@ def bin_bandwidth(intervals, end_us, bin_us):
     return pd.DataFrame({'time_us': edges[:-1], 'value': values})
 
 
-def summary_series(table, column, window_us, unit=1):
+def summary_series(table, column, window_us, unit=1, *, bin_us=0):
     """Plot only observed bins. Blank fields in the ns-3 CSV are not zeros."""
     if column not in table or 'time_us' not in table:
         raise ValueError(f"ns-3 motivation summary requires time_us and {column}")
@@ -78,9 +78,22 @@ def summary_series(table, column, window_us, unit=1):
     if valid.empty or not np.isfinite(valid).all() or (valid < 0).any():
         raise ValueError(f"missing or invalid ns-3 summary values for {column}")
     data['value'] /= unit
-    if time.iloc[-1] >= window_us:
+    # The last bandwidth sample starts a bin that extends to the right edge.
+    if time.iloc[-1] + bin_us >= window_us:
         data.loc[len(data)] = [window_us, data.value.iloc[-1]]
     return data
+
+
+def software_occupancy(table, method, memory, window_us):
+    """Keep native paper events and support the wide, binned local summaries."""
+    if 'allocated_bytes' not in table:
+        return summary_series(table, f'{method}_{memory}_allocated_bytes', window_us, unit=1_000_000)
+    if not {'method', 'memory', 'time_us'} <= set(table.columns):
+        raise ValueError('incomplete ns-3 occupancy event table')
+    events = table.loc[(table.method == method) & (table.memory == memory)]
+    data = checked(events.time_us, events.allocated_bytes)
+    data['value'] /= 1_000_000
+    return window_occupancy(data, window_us)
 
 
 def load_comparison(fpga_dir, ns3_dir, methods, window_us, bin_us):
@@ -92,12 +105,11 @@ def load_comparison(fpga_dir, ns3_dir, methods, window_us, bin_us):
         hardware = Path(fpga_dir) / method
         result = {}
         for memory in ('sram', 'dram'):
-            result[memory, 'sw'] = summary_series(
-                occupancy, f'{method}_{memory}_allocated_bytes', window_us, unit=1_000_000)
+            result[memory, 'sw'] = software_occupancy(occupancy, method, memory, window_us)
             result[memory, 'hw'] = window_occupancy(hardware_occupancy(hardware, memory), window_us)
         for operation in ('read', 'write'):
             result[operation, 'sw'] = summary_series(
-                bandwidth, f'{method}_dram_{operation}_gbps', window_us)
+                bandwidth, f'{method}_dram_{operation}_gbps', window_us, bin_us=bin_us)
             path = hardware / f'dram_{operation}_throughput.csv'
             result[operation, 'hw'] = bin_bandwidth(hardware_intervals(path), window_us, bin_us)
         datasets[method] = result

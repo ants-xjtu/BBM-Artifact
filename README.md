@@ -1,12 +1,12 @@
 # BBM Artifact
 
-Use this artifact to compare BBM with other switch buffer management policies. The archived data lets you redraw **24 ns-3 panels across nine figures**. You can also [rerun ns-3](#set-up-ns-3) or [analyze FPGA measurements](#plot-fpga-measurements).
+Use this artifact to compare BBM with other switch buffer management policies. The [archived summaries](paper/data/) let you redraw **all 64 experimental panels across 24 figures**. You can also [rerun ns-3](#set-up-ns-3) or [analyze FPGA measurements](#plot-fpga-measurements).
 
 ## Getting Started Instructions
 
-### Reproduce the ns-3 figures
+### Reproduce the paper figures
 
-Run all commands from the repository root. Redrawing Figures 14–17 and 26–30 requires no submodules, external traffic files, or FPGA hardware.
+Run all commands from the repository root. Redrawing the archived figures requires no submodules, external traffic files, or FPGA hardware.
 
 Use Python 3.12, LaTeX, and `dvipng`. On Ubuntu 24.04, install the system packages if needed.
 
@@ -31,9 +31,9 @@ python plot.py --list
 python plot.py --case all --quick-start
 ```
 
-With the supplied archive, expect `Wrote 24 PDFs` in `figures/paper/` and a skip message for each FPGA case. Plotting these panels took about 35 seconds on an Ubuntu 24.04 host after installation.
+Expect 64 PDFs in `figures/paper/`. The command draws 24 ns-3 panels, 32 FPGA panels, and eight panels comparing FPGA and ns-3 measurements.
 
-Compare `figures/paper/fig14a.pdf` with [Figure 14(a)](paper/figures/fig14a.pdf). At 80% MAWI load, the [archived results](paper/data/ns3/mawi-trace/across-load/bm-summary.csv) show **0.46% packet loss for BBM** and **16.17% for DT-Hybrid**. The plot multiplies `drop_rate` by 100.
+Compare `figures/paper/fig14a.pdf` with [Figure 14(a)](paper/figures/fig14a.pdf). At 90% MAWI load, the [archived results](paper/data/ns3/mawi-trace/across-load/bm-summary.csv) show **0.97% packet loss for BBM** and **15.44% for DT-Hybrid**. The plot multiplies `drop_rate` by 100.
 
 ## Detailed Instructions
 
@@ -46,7 +46,7 @@ ns3/              Simulator submodule with Ramulator and analysis tools
 ns3/results/      Raw records from local simulations
 fpga/             BBM FPGA implementation submodule
 scripts/          Plotting code for ns-3, FPGA, and comparison panels
-paper/data/       Archived simulation summaries
+paper/data/       Archived ns-3 and FPGA plotting inputs
 paper/figures/    Original paper PDFs
 paper/panels.tsv  Scenario, plotting script, and filename for each panel
 results/          Local summaries and user-supplied FPGA captures
@@ -64,11 +64,12 @@ figures/          Generated PDFs
 | `motivation-2` | 5, 11, 31b, 33 | FPGA captures for `bbm`, `dt`, `small_dram`, `large_dram` | 9 |
 | `motivation-3` | 6, 12, 31c, 34 | FPGA captures for `bbm`, `dt`, `dt-1d2s`, `dt-2d1s`, `route-admin` | 9 |
 | `motivation-4` | 7, 13, 31d | FPGA captures for `bbm`, `dt`, `dt-2d` | 5 |
-| `all` | All listed panels | All three ns-3 cases and supplied FPGA captures | 24–56 |
+| `crosscheck` | 24, 25 | Scenario 2 FPGA and ns-3 measurements for `bbm` and `dt` | 8 |
+| `all` | All listed panels | All available cases | 64 |
 
 Pass `--case` once with a single name or `all`. Use `python run.py --list` to list the three ns-3 cases and `python plot.py --list` to see the [FPGA cases](#plot-fpga-measurements) as well.
 
-The [figure index](paper/FIGURES.md) links to each original PDF and plotting script. Figure 2 is a hardware reference only. Figures 24 and 25 remain archived references and are not selected by either CLI.
+The [figure index](paper/FIGURES.md) links to each original PDF and plotting script. Figure 2 is a hardware reference only.
 
 [plot.py](plot.py) reads existing summaries and captures without running simulations. Use `--quick-start` for the archived data path or `--reproduce` for local results.
 
@@ -142,11 +143,20 @@ git submodule update --init --recursive -- fpga
 
 ### Plot FPGA measurements
 
-Plotting existing measurements does not require the FPGA submodule. Supply your own FPGA captures, then select one motivation case.
+Plotting existing measurements does not require the FPGA submodule. To redraw one scenario or the FPGA and ns-3 comparison from the archived summaries, run either command.
+
+```bash
+python plot.py --case motivation-1 --quick-start
+python plot.py --case crosscheck --quick-start
+```
+
+For your own measurements, keep each method in a separate directory and select its case.
 
 - `python plot.py --case motivation-1 --reproduce` reads `results/fpga/pathological/<method>/`.
 - `python plot.py --case motivation-2 --reproduce` reads `results/fpga/differentiation/<method>/`.
 - `python plot.py --case motivation-3 --reproduce` reads `results/fpga/granularity/<method>/`.
 - `python plot.py --case motivation-4 --reproduce` reads `results/fpga/reactive/<method>/`.
 
-An explicit motivation case requires its captures. `--case all` reports and skips FPGA cases with no capture files. Incomplete captures can still cause an error. With complete data for all seven cases, the command generates 56 panels. See the [capture file list](paper/README.md#fpga-captures) and [known differences from the paper](paper/README.md#reproducibility-notes) for details on Themis hit rates and migration times.
+The plotter also accepts the archive's original names, such as `results/fpga/motivation_1/<method>/` or `results/fpga-results/motivation_1/<method>/`. It checks the named scenario directory first. For `crosscheck`, put the ns-3 tables under `results/crosscheck/ns3/`. The plotter reuses Scenario 2 FPGA data unless you supply dedicated captures under `results/crosscheck/fpga/`.
+
+An explicit case requires its inputs. With `--case all`, missing FPGA scenarios and comparisons are reported and skipped. Incomplete captures can still cause an error. See the [capture file list](paper/README.md#fpga-captures) and [reproducibility notes](paper/README.md#reproducibility-notes).

@@ -22,6 +22,7 @@ import pandas as pd
 import scripts.common.plotting as myplot
 from scripts.fpga.common.port_utilization_data import (
     load_port_cycle_data,
+    load_port_summary,
     normalize_config,
 )
 
@@ -183,7 +184,8 @@ def _write_auxiliary_outputs(
         active_counts = trace.get("active_sample_counts", {})
         active_windows = trace.get("active_window_us", {})
         sample_count = trace.get("sample_count")
-        window_us = trace.get("window_us", normalized["window_us"])
+        # The archived percentages do not include the full capture duration.
+        window_us = trace.get("window_us")
         for port in normalized["active_ports"]:
             rows.append(
                 {
@@ -193,13 +195,9 @@ def _write_auxiliary_outputs(
                     "mean_utilization_percent": _mapping_value(
                         means, port, "port_means"
                     ),
-                    "cell_count": _mapping_value(counts, port, "cell_counts"),
-                    "active_sample_count": _mapping_value(
-                        active_counts, port, "active_sample_counts"
-                    ),
-                    "active_window_us": _mapping_value(
-                        active_windows, port, "active_window_us"
-                    ),
+                    "cell_count": counts.get(port),
+                    "active_sample_count": active_counts.get(port),
+                    "active_window_us": active_windows.get(port),
                     "sample_count": sample_count,
                     "window_us": window_us,
                 }
@@ -209,9 +207,10 @@ def _write_auxiliary_outputs(
             trace = data["window_average"]["methods"][row["method"]]
             port = row["output_port"]
             row["window_mean_utilization_percent"] = trace["port_means"][port]
-            row["window_cell_count"] = trace["cell_counts"][port]
-            row["window_sample_count"] = trace["active_sample_counts"][port]
-            row["overlay_window_us"] = trace["active_window_us"][port]
+            row["window_cell_count"] = trace.get("cell_counts", {}).get(port)
+            row["window_sample_count"] = trace.get("active_sample_counts", {}).get(port)
+            windows = normalized["overlay_window_us"]
+            row["overlay_window_us"] = windows[port] if isinstance(windows, Mapping) else windows
     pd.DataFrame(rows).to_csv(aux_dir / (output.stem + "-data.csv"), index=False)
 
     import json
@@ -242,11 +241,7 @@ def _write_auxiliary_outputs(
         },
         "active_sample_counts": {
             key: {
-                str(port): _mapping_value(
-                    data["methods"][key].get("active_sample_counts", {}),
-                    port,
-                    "active_sample_counts",
-                )
+                str(port): data["methods"][key].get("active_sample_counts", {}).get(port)
                 for port in normalized["active_ports"]
             }
             for key, _label in normalized["methods"]
@@ -286,8 +281,12 @@ def render_port_utilization(
         ):
             raise ValueError("aux_dir must be outside output_dir")
 
-    data = load_port_cycle_data(normalized, data_dir)
-    if normalized.get("overlay_window_us") is not None:
+    summary = Path(data_dir) / normalized["logdir"] / "port-utilization.tsv"
+    if summary.is_file():
+        data = load_port_summary(normalized, summary)
+    else:
+        data = load_port_cycle_data(normalized, data_dir)
+    if "window_average" not in data and normalized.get("overlay_window_us") is not None:
         windows = normalized["overlay_window_us"]
         overlay = {"methods": {key: {"port_means": {}, "cell_counts": {},
                                      "active_sample_counts": {}, "active_window_us": {}}

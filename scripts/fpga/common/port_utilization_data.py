@@ -116,6 +116,33 @@ def normalize_config(config: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def load_port_summary(config, path):
+    """Read Figure 31 percentages without requiring the per-cycle port traces."""
+    columns = ["backlogged_percent", "burst_window_percent", "burst_window_us"]
+    table = pd.read_csv(path, sep="\t", usecols=["method", "output_port", *columns])
+    table = table.set_index(["method", "output_port"], verify_integrity=True)
+    methods = [key for key, _ in config["methods"]]
+    ports = config["active_ports"]
+    expected = pd.MultiIndex.from_product([methods, ports])
+    if set(table.index) != set(expected):
+        raise ValueError(f"{path}: expected one row per configured method and output port")
+    values = table[columns].to_numpy(dtype=float)
+    if not np.isfinite(values).all() or (values < 0).any():
+        raise ValueError(f"{path}: invalid port measurements")
+    windows = config["overlay_window_us"]
+    for port in ports:
+        window = windows[port] if isinstance(windows, Mapping) else windows
+        if not table.xs(port, level="output_port").burst_window_us.eq(window).all():
+            raise ValueError(f"{path}: unexpected burst duration for port {port}")
+
+    def means(column):
+        return {key: {"port_means": table.loc[key, column].to_dict()} for key in methods}
+
+    return {"methods": means("backlogged_percent"),
+            "window_average": {"methods": means("burst_window_percent")},
+            "source_paths": {"summary": path}}
+
+
 def load_port_cycle_data(config, data_dir):
     """Count valid egress cells over a configured duration or complete capture.
 

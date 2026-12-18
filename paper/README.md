@@ -6,19 +6,21 @@ The [figure index](FIGURES.md) links to all 65 [reference PDFs](figures/). Figur
 
 ## Quick reproduction
 
-After [setting up the plotting environment](../README.md#reproduce-the-ns-3-figures), run this command from the repository root.
+After [setting up the plotting environment](../README.md#reproduce-the-paper-figures), run this command from the repository root.
 
 ```bash
 python plot.py --case all --quick-start
 ```
 
-The command reads archived summaries from `paper/data/` and writes to `figures/paper/`. The supplied archive has no FPGA captures, so it writes 24 ns-3 panels. With captures for all four FPGA cases, it writes 56 panels. Use `python plot.py --list` to see the available cases.
+The command reads `paper/data/` and writes 64 PDFs to `figures/paper/`. It includes the 32 FPGA panels, 24 ns-3 panels, and eight FPGA and ns-3 comparisons. Use `python plot.py --list` to see the available cases, or `python plot.py --case motivation-2 --quick-start` to draw just the nine Scenario 2 FPGA panels.
 
 To plot one case after rerunning it, use a command such as `python plot.py --case sndlib --reproduce`. This reads `results/` and writes to `figures/`.
 
 ## Data layout
 
-The [archive](data/) includes the native ns-3 summary tables needed by the plotters. You supply the FPGA captures. The same paths work under `paper/data/` and [local results](../results/). Local runs also produce auxiliary tables that the plotters ignore. Keep all inputs for a plotting command under the same data root.
+The [archived inputs](data/) come from `hybrid-buffer-figure-data.zip`. The archive's `panels.tsv` and `panel-sources.tsv` identify the measurements for each panel. Plotting from this checkout needs neither the ZIP nor the raw experiment directories. Local runs use the same scenario names under [results](../results/).
+
+The source ZIP has SHA-256 digest `6b370001700318ab501f8f4abf9812cc533e247e1a7709572cd348811c6d3565`. To verify the extracted files, run `sha256sum -c SHA256SUMS` from the extraction directory.
 
 ```text
 <data-root>/
@@ -31,32 +33,32 @@ The [archive](data/) includes the native ns-3 summary tables needed by the plott
 │   │   └── by-load/<load_label>/voq-hit-rate-summary.csv
 │   └── leaf-spine-ai/ai-workload-summary.csv
 ├── fpga/
-│   ├── pathological/<method>/*.csv
-│   ├── differentiation/<method>/*.csv
-│   ├── granularity/<method>/*.csv
-│   └── reactive/<method>/*.csv
-└── crosscheck/              # Archived inputs for Figures 24 and 25
-    ├── ns3/
-    │   ├── buffer-occupancy.csv
-    │   └── memory-throughput.csv
-    └── fpga/
-        ├── bbm/*.csv
-        └── dt/*.csv
+│   └── <scenario>/          # pathological, differentiation, granularity, reactive
+│       ├── port-utilization.tsv
+│       └── <method>/
+│           ├── buffer-summary.csv
+│           ├── dram_*_throughput.csv
+│           ├── *_voq_len.csv
+│           └── voq_state.csv
+└── crosscheck/
+    └── ns3/
+        ├── buffer-occupancy.csv
+        └── memory-throughput.csv
 ```
 
 ## ns-3 summary fields
 
-**Backbone workloads.** Each `across-load/bm-summary.csv` contains 216 records covering 27 buffer management policies and eight loads from 20% through 90%. The [backbone plotter](../scripts/ns3/backbone/plot.py) selects rows by `bm` and `load_percent` and reads `drop_rate` and `sram_hit_rate`. It uses `load_label` to find the matching virtual output queue (VOQ) table, for example `50G-20%` for SNDlib and `20%` for MAWI.
+**Backbone workloads.** Each archived `across-load/bm-summary.csv` contains 152 records covering the 19 plotted buffer management policies and eight loads from 20% through 90%. The [backbone plotter](../scripts/ns3/backbone/plot.py) selects rows by `bm` and `load_percent` and reads `drop_rate` and `sram_hit_rate`. It uses `load_label` to find the matching virtual output queue (VOQ) table, for example `50G-20%` for SNDlib and `20%` for MAWI.
 
 For the original Themis and its 8/0.25 variant, the plotter sums `sram_unique_dequeue_pkts` and `dram_unique_dequeue_pkts` by output port across priorities and epochs. It computes each active port's hit rate and takes the minimum for Figures 26 and 30.
 
-**Leaf-spine AI workload.** The 84 records cover 21 policies and four message sizes (32, 64, 128, and 256 MB) for 64-host AllToAllv groups on the `8x16x8-400g` topology. The [AI plotter](../scripts/ns3/leaf_spine_ai/plot.py) reads `avg_switch_loss_rate` and `worst_switch_loss_rate` for packet loss. For each message size, it divides `avg_jct_ns` and `max_jct_ns` by the matching BBM values for Figure 15. Figure 29 uses the original Themis maximum as the denominator.
+**Leaf-spine AI workload.** The 68 archived records cover 17 policies and four message sizes (32, 64, 128, and 256 MB) for 64-host AllToAllv groups on the `8x16x8-400g` topology. The [AI plotter](../scripts/ns3/leaf_spine_ai/plot.py) reads `avg_switch_loss_rate` and `worst_switch_loss_rate` for packet loss. For each message size, it divides `avg_jct_ns` and `max_jct_ns` by the matching BBM values for Figure 15. Figure 29 uses the original Themis maximum as the denominator. Its additional runs have `status=CCT_ONLY` because the archive supplies completion records for them. The five policies in Figure 16 require both switch loss fields.
 
-The archived `crosscheck/` tables support Figures 24 and 25. They are retained as reference data and are not selected by the current command-line cases.
+**FPGA and ns-3 comparisons.** `python plot.py --case crosscheck --quick-start` draws Figures 24 and 25. The plotter reuses the FPGA `differentiation/{bbm,dt}` inputs. Archived ns-3 occupancy records keep the event time in microseconds and allocated bytes for each method and memory tier. The reader also accepts local tables with a column per method and tier. DRAM throughput uses duration-weighted 5 µs bins over the first 300 µs.
 
 ## FPGA captures
 
-For the four FPGA scenarios, put each method's captures in its own directory under `fpga/<scenario>/`. Keep the original filenames, including `port.csv`, `total_dropped_pkt.csv`, `sram_usage.csv`, `dram_usage.csv`, `dram_read_throughput.csv`, and `dram_write_throughput.csv`. Queue and flow panels can also require `voq_len.csv` and other VOQ or throughput traces. The `motivation-*` CLI names map to these existing capture directories.
+The archive has 15 method directories across four scenarios. Each `buffer-summary.csv` stores the original 400 MHz sample index and SRAM and DRAM occupancy in 512-byte cells. For methods with drop annotations it also stores the cumulative number of dropped 8 KiB packets. The other CSVs are included where the panel needs them. They preserve the 1 µs throughput counters, per-queue occupancy for active ports, and the initial queue state and subsequent transitions. Figure 31 uses the archived percentages for backlogged intervals and burst windows in `port-utilization.tsv`.
 
 | Scenario | Method directories |
 | --- | --- |
@@ -65,14 +67,20 @@ For the four FPGA scenarios, put each method's captures in its own directory und
 | `motivation-3` → [granularity](../scripts/fpga/granularity/plot.py) | `bbm`, `dt`, `dt-1d2s`, `dt-2d1s`, `route-admin` |
 | `motivation-4` → [reactive](../scripts/fpga/reactive/plot.py) | `bbm`, `dt`, `dt-2d` |
 
-An explicit `motivation-*` case requires the corresponding captures. `--case all` reports and skips FPGA cases with no capture files. Incomplete captures can still cause an error.
+To regenerate the FPGA summaries from the extracted ZIP, run the following command from the repository root. The input directory must contain `fpga-results/motivation_1/` through `motivation_4/` and `analysis/31a-ports.tsv` through `31d-ports.tsv`.
+
+```bash
+python -m scripts.fpga.summarize /path/to/extracted-archive paper/data/fpga
+```
+
+For local captures, supply the original per-method files under `results/fpga/<scenario>/`, `results/fpga/motivation_<n>/`, or `results/fpga-results/motivation_<n>/`, in that search order. The reader supports hexadecimal `sram_usage.csv` and `dram_usage.csv`, decimal `*_buffer_usage.csv`, and `total_dropped_pkt.csv`. Keep the required throughput and queue traces. Without `port-utilization.tsv`, Figure 31 reads `port.csv` and `voq_len.csv` for each method. Dedicated captures in `results/crosscheck/fpga/{bbm,dt}/` take precedence over the shared Scenario 2 data for comparisons.
 
 ## Reproducibility notes
 
-The archived backbone summaries differ from the data shown in the reference PDFs. Selecting `--case all` keeps the two panels of Figure 14 on a shared y-axis. The upper limit is 8% above the largest plotted loss rate across MAWI and SNDlib. Plotting one workload alone uses only its own peak.
+Selecting `--case all` keeps the two panels of Figure 14 on a shared y-axis. The upper limit is 8% above the largest plotted loss rate across MAWI and SNDlib. Plotting one workload alone uses only its own peak.
 
-The current ns-3 processing computes the Themis hit rate as `1 - DRAM dequeues / SRAM dequeues`. The archived plotting code used `SRAM dequeues / (SRAM dequeues + DRAM dequeues)`, so hit-rate panels can differ between the two versions.
+For Figures 26 and 30, the archived tables mark the paper formula with `hit_rate_definition=sram_over_total`. The plotter uses `SRAM dequeues / (SRAM dequeues + DRAM dequeues)` for those rows. Local ns-3 tables without that field retain the current formula, `1 - DRAM dequeues / SRAM dequeues`.
 
-The archived 5 µs bins in Figures 24 and 25 can produce different curves from the original event traces. The archive also notes that Figures 3(a) and 4(a) mark a migration time of 35 µs. The authors measured 29 µs when they replotted the Scenario 1 data.
+The current scripts and captures reproduce the same FPGA plots from summaries and from raw inputs. Figures 3–7 can differ from the reference PDFs in ticks and annotations. The Scenario 1 queue transitions give a migration time of 29 µs in Figures 3(a) and 4(a), while the reference labels show 35 µs. The measured read/write averages round to 324/321 Gbps in Figure 3(b) and 203/479 Gbps in Figure 4(b).
 
 Shared colors, markers, and fills are defined in [styles.py](../scripts/common/styles.py). Font and line-width settings are in [paper.mplstyle](../scripts/common/paper.mplstyle). Legend placement, panel alignment, and PDF export are handled by [plotting.py](../scripts/common/plotting.py).
