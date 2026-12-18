@@ -1,6 +1,5 @@
 """Shared CSV readers and unit conversions for the FPGA scenarios."""
 
-import os
 from pathlib import Path
 
 import pandas as pd
@@ -47,11 +46,16 @@ def _read_decimal_counter(path, counter, sample='sample'):
 
 
 def read_dropped(logdir):
-    summary = Path(logdir) / 'buffer-summary.csv'
+    """Read the cumulative TM counter. Per-queue drops can differ from this total."""
+    directory = Path(logdir)
+    summary = directory / 'buffer-summary.csv'
+    decoded = directory / 'tm_dropped_pkts.csv'
     if summary.is_file():
         df = _read_decimal_counter(summary, 'dropped_packets')
+    elif decoded.is_file():
+        df = _read_decimal_counter(decoded, 'total_dropped_pkt', 'Sample in Buffer')
     else:
-        df = read_fpga_csv(Path(logdir) / 'total_dropped_pkt.csv')
+        df = read_fpga_csv(directory / 'total_dropped_pkt.csv')
     df = df.rename(columns={
         'out': 'n_dropped',
     })
@@ -67,7 +71,6 @@ def read_usage(logdir, memory):
     if summary.is_file():
         df = _read_decimal_counter(summary, f'{memory}_cells')
     elif decoded.is_file():
-        # BBM in scenarios 1 and 4 already exports decimal cells.
         df = _read_decimal_counter(decoded, f'{memory}_usage', 'Sample in Buffer')
     else:
         df = read_fpga_csv(directory / f'{memory}_usage.csv')
@@ -84,28 +87,9 @@ def read_sram_usage(logdir):
 
 
 def read_dram_throughput(logfile):
-    df = pd.read_csv(logfile)
-    df['throughput'] = df['throughput_gbps'] * 1e9
-    df['time'] = df['time'] / 1e6
-    # average throughput per 5us
-    df_avg = df.groupby(df.index // 5).mean()
-    return df_avg
-
-
-def read_dram_read_throughput(logdir):
-    logfile = os.path.join(logdir, 'dram_read_throughput.csv')
-    df = read_dram_throughput(logfile)
-    return df
-
-def read_dram_write_throughput(logdir):
-    logfile = os.path.join(logdir, 'dram_write_throughput.csv')
-    df = read_dram_throughput(logfile)
-    return df
-
-def read_dram_total_throughput(logdir):
-    logfile = os.path.join(logdir, 'dram_total_throughput.csv')
-    df = read_dram_throughput(logfile)
-    return df
+    """Average 1-us FPGA counters for display, keeping microseconds and Gbps."""
+    df = pd.read_csv(logfile, usecols=['time', 'throughput_gbps'])
+    return df.groupby(df.index // 5).mean()
 
 
 def read_queue_occupancy(path, memory, ports, window_us):

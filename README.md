@@ -195,8 +195,23 @@ python plot.py --case scenario-1 --quick-start
 python plot.py --case crosscheck --quick-start
 ```
 
-For your own measurements, keep each method in a separate directory and select
-its scenario. The local FPGA inputs are split by the paper section.
+For a local run, keep each exported experiment together. Place or link its
+directory at `results/motivation/scenario-N/<method>/`, including `bbm`. For
+example, link the three scenario 1 experiment directories and run the plotter.
+
+```bash
+ln -s /path/to/res/experiment-dt results/motivation/scenario-1/dt
+ln -s /path/to/res/experiment-2d2s results/motivation/scenario-1/dt-2d2s
+ln -s /path/to/res/experiment-bbm results/motivation/scenario-1/bbm
+python plot.py --case scenario-1 --reproduce
+```
+
+The plotter reads the [decoded FPGA CSVs](paper/README.md#fpga-captures)
+directly. You can skip the archive converter. Leave the corresponding
+evaluation and supplement directories empty when using combined captures.
+Each section selects one directory and reads all its inputs there.
+
+If you already keep separate data by section, the following paths still work.
 
 - Non-BBM captures for Figures 3–7 go under
   `results/motivation/scenario-N/<method>/`.
@@ -217,7 +232,7 @@ captures under `results/motivation/scenario-N/` and the
 For `crosscheck`, put the ns-3 tables under `results/appendix/crosscheck/ns3/`.
 Dedicated FPGA captures under
 `results/appendix/crosscheck/fpga/{bbm,dt}/` take precedence. Without them, the
-plotter uses BBM from `results/evaluation/fpga/scenario-2/bbm/` and DT from
-`results/motivation/scenario-2/dt/`.
+plotter uses the scenario 2 BBM and DT experiments following the same directory
+selection rules.
 
 An explicit case requires its inputs. With `--case all`, missing FPGA scenarios and comparisons are reported and skipped. Incomplete captures can still cause an error. See the [capture file list](paper/README.md#fpga-captures) and [reproducibility notes](paper/README.md#reproducibility-notes).

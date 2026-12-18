@@ -143,17 +143,58 @@ def load_port_summary(config, path):
             "source_paths": {"summary": path}}
 
 
-def load_port_cycle_data(config, data_dir):
-    """Count valid egress cells over a configured duration or complete capture.
+def _sample_count(window_us):
+    samples = float(window_us) * 400
+    if (not np.isfinite(samples) or samples <= 0
+            or not np.isclose(samples, round(samples), rtol=0, atol=1e-8)):
+        raise ValueError("window must be positive and align with the 400-MHz sample clock")
+    return round(samples)
 
-    The first source row is the same capture origin used by the throughput
-    exporter. Raw 2.5-ns samples avoid estimating fractional 1-us bins.
-    """
+
+def _burst_averages(path, sizes, sent, source_paths, key):
+    """Use exported 1-us rates for whole bins and exact cell counts otherwise."""
+    whole = {port: size // 400 for port, size in sizes.items() if size % 400 == 0}
+    throughput = path.with_name("port_throughput.csv")
+    rates = {}
+    if whole and throughput.is_file():
+        columns = [f"port_{port}" for port in whole]
+        frame = pd.read_csv(throughput, usecols=["time", *columns], dtype=float)
+        if len(frame) < max(whole.values()) or not np.array_equal(frame.time, np.arange(len(frame))):
+            raise ValueError(f"{throughput}: expected contiguous 1-us bins from zero covering the burst")
+        values = frame[columns].to_numpy()
+        if not np.isfinite(values).all() or (values < 0).any():
+            raise ValueError(f"{throughput}: invalid port throughput")
+        rates = {p: float(frame[f"port_{p}"].iloc[:n].mean()) for p, n in whole.items()}
+        source_paths[key + "_throughput"] = throughput
+
+    counts, means = {}, {}
+    windows = {p: size / 400 for p, size in sizes.items()}
+    for port, duration in windows.items():
+        if port in rates:
+            # Recover the auxiliary cell count from the exporter's 4096-bit transfers.
+            counts[port] = round(rates[port] * duration * 1000 / 4096)
+        else:
+            counts[port] = int(sent[port][:sizes[port]].sum())
+            rates[port] = counts[port] * 4096 / (duration * 1000)
+        means[port] = rates[port] / LINE_RATE_GBPS * 100
+    return {"port_means": means, "cell_counts": counts,
+            "active_sample_counts": sizes, "active_window_us": windows}
+
+
+def load_port_cycle_data(config, data_dir):
+    """Read each method once for backlogged and optional burst-window utilization."""
     normalized = normalize_config(config)
-    samples_float = normalized["window_us"] * 400
-    samples = round(samples_float)
-    if not np.isclose(samples, samples_float, rtol=0, atol=1e-8):
-        raise ValueError("cycle must align with the 400-MHz sample clock")
+    samples = _sample_count(normalized["window_us"])
+    windows = normalized["overlay_window_us"]
+    sizes, overlays = {}, {}
+    if windows is not None:
+        for port in normalized["active_ports"]:
+            window = windows
+            if isinstance(windows, Mapping):
+                window = windows.get(port, windows.get(str(port)))
+                if window is None:
+                    raise ValueError(f"overlay_window_us is missing port_{port}")
+            sizes[port] = _sample_count(window)
     methods, source_paths = {}, {}
     reference_samples = None
     for key, label in normalized["methods"]:
@@ -171,9 +212,10 @@ def load_port_cycle_data(config, data_dir):
         elif normalized["capture_window"] != "configured":
             raise ValueError("capture_window must be all or configured")
         duration_us = samples / 400
-        if len(frame) < samples:
+        required_samples = max(samples, max(sizes.values(), default=0))
+        if len(frame) < required_samples:
             raise ValueError(f"capture does not cover full cycle: {path}")
-        frame = frame.iloc[:samples]
+        frame = frame.iloc[:required_samples]
         index = pd.to_numeric(frame["Sample in Buffer"], errors="raise").to_numpy()
         cells = pd.to_numeric(frame.cell_tx, errors="raise").to_numpy()
         ports = pd.to_numeric(frame.port_tx, errors="raise").to_numpy()
@@ -181,13 +223,16 @@ def load_port_cycle_data(config, data_dir):
             raise ValueError(f"nonconsecutive raw samples in {path}")
         if not np.isin(cells, [0, 1]).all() or not np.isin(ports, range(PORT_COUNT)).all():
             raise ValueError(f"invalid raw cell/port values in {path}")
+        sent = {port: (cells == 1) & (ports == port) for port in normalized["active_ports"]}
+        if sizes:
+            overlays[key] = _burst_averages(path, sizes, sent, source_paths, key)
         active_masks = {port: np.ones(samples, dtype=bool)
                         for port in normalized["active_ports"]}
         if normalized["utilization_window"] == "backlogged":
             queue_path = path.with_name("voq_len.csv")
             queues = pd.read_csv(queue_path).iloc[:samples]
             if len(queues) != samples or not np.array_equal(
-                pd.to_numeric(queues["Sample in Buffer"], errors="raise"), index
+                pd.to_numeric(queues["Sample in Buffer"], errors="raise"), index[:samples]
             ):
                 raise ValueError(f"queue and egress raw samples are not aligned: {queue_path}")
             for port in normalized["active_ports"]:
@@ -201,7 +246,7 @@ def load_port_cycle_data(config, data_dir):
         active_samples = {port: int(mask.sum()) for port, mask in active_masks.items()}
         if any(value == 0 for value in active_samples.values()):
             raise ValueError(f"no backlogged samples for a selected port in {path}")
-        counts = {port: int(((cells == 1) & (ports == port) & active_masks[port]).sum())
+        counts = {port: int((sent[port][:samples] & active_masks[port]).sum())
                   for port in normalized["active_ports"]}
         active_us = {port: count / 400 for port, count in active_samples.items()}
         means = {port: count * 4096 / (active_us[port] * 1000)
@@ -210,6 +255,9 @@ def load_port_cycle_data(config, data_dir):
                         "port_means": means, "sample_count": samples,
                         "active_sample_counts": active_samples, "active_window_us": active_us,
                         "window_us": duration_us, "first_sample": int(index[0]),
-                        "last_sample": int(index[-1])}
+                        "last_sample": int(index[samples - 1])}
         source_paths[key] = path
-    return {"config": normalized, "methods": methods, "source_paths": source_paths}
+    result = {"config": normalized, "methods": methods, "source_paths": source_paths}
+    if overlays:
+        result["window_average"] = {"methods": overlays}
+    return result

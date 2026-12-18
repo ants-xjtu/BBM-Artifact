@@ -151,6 +151,10 @@ def summarize_bbm_occupancy(data_dir: Path) -> dict[str, float]:
 
     sram = _visible_occupancy(data_dir, "sram")
     dram = _visible_occupancy(data_dir, "dram")
+    return _occupancy_summary(sram, dram)
+
+
+def _occupancy_summary(sram: pd.DataFrame, dram: pd.DataFrame) -> dict[str, float]:
     dram_start_us = _first_growth_time_us(dram)
     dram_end_us = _first_peak_time_us(dram)
     if not dram_start_us < dram_end_us <= OCCUPANCY_WINDOW_US:
@@ -173,9 +177,8 @@ def _rounded_y_limit(maximum: float, step: float, headroom: float = 1.10) -> flo
 def render_bbm_occupancy(data_dir: Path, output_dir: Path) -> Path:
     sram = _visible_occupancy(data_dir, "sram")
     dram = _visible_occupancy(data_dir, "dram")
-    summary = summarize_bbm_occupancy(data_dir)
+    summary = _occupancy_summary(sram, dram)
     dram_start_us = summary["dram_start_us"]
-    dram_end_us = summary["dram_end_us"]
 
     plot = myplot.LinePlot()
     plot.set_colors((SRAM_COLOR, DRAM_COLOR))

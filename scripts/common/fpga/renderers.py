@@ -10,40 +10,14 @@ import scripts.common.fpga.data as pfpga
 from .config import ScenarioSpec
 
 
-def load_drop_data(bm_logdir):
-    """Load cumulative packet-drop data and convert it to plot units."""
-    df = pfpga.read_dropped(str(bm_logdir))
-    return {
-        "time_us": df["time"] * 1e6,
-        "dropped_kb": df["dropped_bytes"] / 1024,
-    }
-
-
-def render_drop_comparison(scenario, data_dir):
-    """Compare cumulative packet-drop timelines for every BM in one scenario."""
-    if not scenario.bms:
-        raise ValueError("scenario {!r} has no configured BMs".format(scenario.name))
-
-    data_dir = Path(data_dir).expanduser()
-    data_by_bm = {}
-    for bm in scenario.bms:
-        bm_logdir = data_dir / bm
-        try:
-            data_by_bm[bm] = load_drop_data(bm_logdir)
-        except (OSError, ValueError) as error:
-            raise ValueError(
-                "cannot compare packet drops for scenario {!r}, BM {!r}: {}".format(
-                    scenario.name,
-                    bm,
-                    error,
-                )
-            ) from error
-
+def render_drop_comparison(scenario, drops_by_bm):
+    """Use the same cumulative counters as the individual occupancy panels."""
     plot = myplot.LinePlot()
     plot.set_colors(myplot.INITIAL_COLORS[1:])
-    for bm, data in data_by_bm.items():
+    for bm in scenario.bms:
+        df = drops_by_bm[bm]
         plot.plot(
-            data["time_us"], data["dropped_kb"],
+            df["time"] * 1e6, df["dropped_bytes"] / 1024,
             label=scenario.bm_display_names.get(bm, bm),
         )
 
@@ -51,12 +25,10 @@ def render_drop_comparison(scenario, data_dir):
     plot.ax.set_ylim(0, scenario.max_drops_kb)
     plot.ax.set_xlabel(r"Time ($\mu$s)")
     plot.ax.set_ylabel("Dropped Data (KB)")
-    return plot, data_by_bm
+    return plot
 
 
 def render_buffer(scenario, bm_logdir):
-    df_drop = pfpga.read_dropped(str(bm_logdir))
-    drop_events = df_drop.loc[df_drop["dropped_bytes"].diff().gt(0), "time"]
     df_sram = pfpga.read_sram_usage(str(bm_logdir))
     df_dram = pfpga.read_dram_usage(str(bm_logdir))
     data = {
@@ -65,7 +37,6 @@ def render_buffer(scenario, bm_logdir):
         "sram_usage_mb": df_sram["usage"] / 1024 / 1024,
         "dram_time_us": df_dram["time"] * 1e6,
         "dram_usage_mb": df_dram["usage"] / 1024 / 1024,
-        "drop_events_us": drop_events * 1e6,
     }
 
     series = {
@@ -85,21 +56,22 @@ def render_buffer(scenario, bm_logdir):
 
 
 def render_bandwidth(scenario, bm_logdir):
-    df_read = pfpga.read_dram_read_throughput(str(bm_logdir))
-    df_write = pfpga.read_dram_write_throughput(str(bm_logdir))
-    df_total = pfpga.read_dram_total_throughput(str(bm_logdir))
+    # Figures 3b and 4b use request bandwidth minus writes. The read-return
+    # counter measures a different event and is not needed for the time axis.
+    directory = Path(bm_logdir)
+    write = pfpga.read_dram_throughput(directory / "dram_write_throughput.csv")
+    total = pfpga.read_dram_throughput(directory / "dram_total_throughput.csv")
+    if not write["time"].equals(total["time"]):
+        raise ValueError(f"unaligned DRAM total and write counters in {directory}")
     data = {
-        "read_time_us": df_read["time"] * 1e6,
-        "read_gbps": (df_total["throughput"] - df_write["throughput"]) / 1e9,
-        "write_time_us": df_write["time"] * 1e6,
-        "write_gbps": df_write["throughput"] / 1e9,
-        'total_time_us': df_total['time'] * 1e6,
-        'total_gbps': df_total['throughput'] / 1e9,
+        "time_us": write["time"],
+        "read_gbps": total["throughput_gbps"] - write["throughput_gbps"],
+        "write_gbps": write["throughput_gbps"],
     }
 
     plot = myplot.StackPlot()
     plot.plot(
-        data["read_time_us"],
+        data["time_us"],
         data["read_gbps"],
         data["write_gbps"],
         labels=("Read", "Write"),
@@ -127,17 +99,16 @@ def output_filename(scenario: ScenarioSpec, figure_kind: str, bm: str) -> str:
 
 def render_drop_comparison_figure(
     scenario: ScenarioSpec,
-    data_dir: Path,
+    drops_by_bm,
     output_dir: Path,
 ) -> Path:
     """Render and save one scenario's all-BM packet-drop comparison."""
-    data_dir = data_dir.expanduser()
     output_dir = output_dir.expanduser()
     output_dir.mkdir(parents=True, exist_ok=True)
     plot = None
 
     try:
-        plot, _ = render_drop_comparison(scenario, data_dir)
+        plot = render_drop_comparison(scenario, drops_by_bm)
         if scenario.customize_drop_comparison is not None:
             scenario.customize_drop_comparison(plot, scenario)
         output = output_dir / "packet-drop-comparison-{}.pdf".format(
@@ -156,6 +127,8 @@ def render_figure(
     bm: str,
     data_dir: Path,
     output_dir: Path,
+    *,
+    drops=None,
 ) -> Path:
     if bm not in scenario.bms:
         raise ValueError("unknown BM {!r} for scenario {!r}".format(bm, scenario.name))
@@ -168,6 +141,9 @@ def render_figure(
 
     try:
         plot, data = RENDERERS[figure_kind](scenario, bm_logdir)
+        if drops is not None:
+            events = drops.loc[drops["n_dropped"].diff().gt(0), "time"]
+            data["drop_events_us"] = events * 1e6
         customize = scenario.customizations.get((figure_kind, bm))
         if customize is not None:
             customize(plot, data, scenario)

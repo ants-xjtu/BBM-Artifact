@@ -286,21 +286,6 @@ def render_port_utilization(
         data = load_port_summary(normalized, summary)
     else:
         data = load_port_cycle_data(normalized, data_dir)
-    if "window_average" not in data and normalized.get("overlay_window_us") is not None:
-        windows = normalized["overlay_window_us"]
-        overlay = {"methods": {key: {"port_means": {}, "cell_counts": {},
-                                     "active_sample_counts": {}, "active_window_us": {}}
-                               for key, _ in normalized["methods"]}}
-        for port in normalized["active_ports"]:
-            window = _mapping_value(windows, port, "overlay_window_us") if isinstance(windows, Mapping) else windows
-            overlay_config = dict(normalized, active_ports=(port,), window_us=window,
-                                  ticks_us=(0, window), capture_window="configured",
-                                  utilization_window="all")
-            port_data = load_port_cycle_data(overlay_config, data_dir)
-            for key, _ in normalized["methods"]:
-                for field in overlay["methods"][key]:
-                    overlay["methods"][key][field][port] = port_data["methods"][key][field][port]
-        data["window_average"] = overlay
     plot = render_port_utilization_plot(normalized, data)
     try:
         myplot.savefig(plot.fig, output, fixed_canvas=True)

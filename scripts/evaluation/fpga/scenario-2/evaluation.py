@@ -70,10 +70,11 @@ def _per_flow_occupancy(data_dir: Path, memory: str) -> pd.DataFrame:
     return result
 
 
-def _throughput(data_dir: Path, operation: str) -> tuple[pd.DataFrame, pd.DataFrame]:
-    raw = _csv(data_dir, "bbm", "dram_{}_throughput.csv".format(operation))
-    averaged = raw.groupby(raw.index // THROUGHPUT_AVERAGE_US).mean()
-    return raw, averaged
+def _throughput(data_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+    return (
+        _csv(data_dir, "bbm", "dram_read_throughput.csv"),
+        _csv(data_dir, "bbm", "dram_write_throughput.csv"),
+    )
 
 
 def _dram_cells(data_dir: Path) -> pd.DataFrame:
@@ -152,9 +153,10 @@ def infer_contention_stages(data_dir: Path) -> dict[str, dict[str, float]]:
     be scaled to, and exactly preserve, the hardware counter total.
     """
 
-    dram_cells = _dram_cells(data_dir)
-    read_raw, _ = _throughput(data_dir, "read")
-    write_raw, _ = _throughput(data_dir, "write")
+    return _contention_stages(_dram_cells(data_dir), *_throughput(data_dir))
+
+
+def _contention_stages(dram_cells, read_raw, write_raw):
     stages: dict[str, dict[str, float]] = {}
 
     for name, start_us, end_us in STAGES:
@@ -204,10 +206,12 @@ def summarize_placement_phases(
     presents the whole interval as one ``Flow 1 + Flow 2`` phase.
     """
 
-    stages = contention_stages or infer_contention_stages(data_dir)
-    read_raw, _ = _throughput(data_dir, "read")
-    write_raw, _ = _throughput(data_dir, "write")
+    read_raw, write_raw = _throughput(data_dir)
+    stages = contention_stages or _contention_stages(_dram_cells(data_dir), read_raw, write_raw)
+    return _placement_phases(stages, read_raw, write_raw)
 
+
+def _placement_phases(stages, read_raw, write_raw):
     phase1_start = PRIORITY_FLOW_DRAM_START_US
     phase1_end = SECOND_FLOW_DRAM_START_US
     phase1_write = _interval_mean_gbps(write_raw, phase1_start, phase1_end)
@@ -340,9 +344,10 @@ def render_per_queue_occupancy(
 
 @myplot.paper_panel
 def render_bandwidth_allocation(data_dir: Path, output_dir: Path) -> Path:
-    _, write_avg = _throughput(data_dir, "write")
-    stages = infer_contention_stages(data_dir)
-    phases = summarize_placement_phases(data_dir, stages)
+    read_raw, write_raw = _throughput(data_dir)
+    stages = _contention_stages(_dram_cells(data_dir), read_raw, write_raw)
+    phases = _placement_phases(stages, read_raw, write_raw)
+    write_avg = write_raw.groupby(write_raw.index // THROUGHPUT_AVERAGE_US).mean()
 
     time_us = write_avg["time"].to_numpy()
     write_gbps = write_avg["throughput_gbps"].to_numpy()

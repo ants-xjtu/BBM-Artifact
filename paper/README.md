@@ -139,12 +139,41 @@ and burst windows in `port-utilization.tsv`.
 | `scenario-3` | [scenario-3](../scripts/motivation/scenario-3/plot.py) | [scenario-3](../scripts/evaluation/fpga/scenario-3/plot.py) | [scenario-3](../scripts/appendix/fpga-supplement/scenario-3/plot.py) | `bbm`, `dt`, `dt-1d2s`, `dt-2d1s`, `route-admin` |
 | `scenario-4` | [scenario-4](../scripts/motivation/scenario-4/plot.py) | [scenario-4](../scripts/evaluation/fpga/scenario-4/plot.py) | [scenario-4](../scripts/appendix/fpga-supplement/scenario-4/plot.py) | `bbm`, `dt`, `dt-2d` |
 
-For local captures, place non-BBM files for Figures 3–7 under
-`results/motivation/scenario-N/<method>/` and BBM files for Figures 10–13 under
-`results/evaluation/fpga/scenario-N/bbm/`. Supplement data belongs under
-`results/appendix/fpga-supplement/scenario-N/`. Supply `port-utilization.tsv` for a
-scenario, or raw `port.csv` and `voq_len.csv` files for each method. Scenarios 1–3 also
-need the BBM queue traces in the supplement directory.
+For local captures, place or link one complete FPGA export per method at
+`results/motivation/scenario-N/<method>/`. All three sections can share those
+files. No summary conversion is needed. The following inputs cover the four
+scenarios when a directory contains decoded experiment CSVs.
+
+| Panels | Methods | CSV inputs |
+| --- | --- | --- |
+| 3a, 4a, 5, 6, 7 | All non-BBM methods | `sram_buffer_usage.csv` and `dram_buffer_usage.csv` |
+| 5, 6, 7 | Non-BBM, scenarios 2–4 | `tm_dropped_pkts.csv` with `Sample in Buffer` and cumulative decimal `total_dropped_pkt` |
+| 3a, 4a, 7 | Non-BBM, scenarios 1 and 4 | `voq_state.csv` for measured migration labels |
+| 3b, 4b | Non-BBM, scenario 1 | `dram_total_throughput.csv` and `dram_write_throughput.csv` |
+| 10a, 12a, 13a | BBM, scenarios 1, 3 and 4 | Both buffer usage files |
+| 10b, 11b, 13b | BBM, scenarios 1, 2 and 4 | `dram_read_throughput.csv` and `dram_write_throughput.csv` |
+| 11, 12b | BBM, scenarios 2 and 3 | `dram_voq_len.csv` for both scenarios, plus `dram_write_throughput.csv` for 12b |
+| 31 | All methods | `port.csv`, `voq_len.csv` and optional `port_throughput.csv` |
+| 32–34 | BBM, scenarios 1–3 | `sram_voq_len.csv` and `dram_voq_len.csv` |
+
+Figure 31 uses per-cycle `cell_tx`, `port_tx` and `voq_len_i` to select
+transmissions while queue i is nonempty. For each whole-microsecond burst
+window it averages the exported `port_i` rates in Gbps and normalizes by 102.4
+Gbps. If the rate export is absent or the window contains a partial bin, it
+counts cells in the original trace. Keep aligned samples for each method and
+equal capture lengths across methods.
+
+Figures 3b and 4b use total DRAM request bandwidth minus writes. The separate
+read counter measures returned data, which may arrive later. Figures 11b and
+12b estimate per-flow shares from queue changes and measured aggregate writes.
+For the separate crosscheck case, include both buffer usage files and both
+DRAM read and write throughput files for scenario 2 BBM and DT.
+
+Existing `buffer-summary.csv` and `port-utilization.tsv` take precedence over
+the corresponding exports. Keep summaries from other runs out of the capture
+directory. Split layouts may also place the BBM evaluation under
+`results/evaluation/fpga/scenario-N/bbm/` and the complete supplement inputs
+under `results/appendix/fpga-supplement/scenario-N/`.
 
 For each section, the plotter checks `scenario-N/` first and falls back to
 `case-N/` if the new directory has no measurements. If the evaluation or
@@ -169,7 +198,7 @@ For Scenario 1, the standalone package pairs the original BBM run with the
 `dt` and `dt-2d2s` runs from `motivation_1_bak/`. The raw occupancy and drop
 counters start at sample zero. The decoded occupancy files omit that sample,
 so the converter uses the raw counters for both DT methods. It recomputes
-Figure 31(a) from `port.csv` and `voq_len.csv` for all three methods.
+Figure 31(a) from the port and queue exports for all three methods.
 
 The summarizer writes the normalized FPGA trees under
 `paper/data/motivation/`, `paper/data/evaluation/fpga/`, and

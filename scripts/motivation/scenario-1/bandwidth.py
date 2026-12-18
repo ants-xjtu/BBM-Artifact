@@ -18,14 +18,13 @@ def _attainable_bandwidth(ax, scenario):
 def _label_averages(ax, data, *, read_x, write_x, read_offset, write_end, multiline):
     read = data["read_gbps"]
     write = data["write_gbps"]
-    read_time = data["read_time_us"]
-    write_time = data["write_time_us"]
-    read_mean = read[read_time.between(35, 85)].mean()
-    write_mean = write[write_time.between(35, write_end)].mean()
+    time = data["time_us"]
+    read_mean = read[time.between(35, 85)].mean()
+    write_mean = write[time.between(35, write_end)].mean()
 
     # The original panels position both labels relative to the read label's baseline.
-    read_height = np.interp(read_x, read_time, read)
-    write_height = np.interp(write_x, write_time, write)
+    read_height = np.interp(read_x, time, read)
+    write_height = np.interp(write_x, time, write)
     style = dict(ha="center", va="bottom", fontsize=24, fontweight="bold", color="white")
     ax.text(
         read_x, read_height / 2 + read_offset,

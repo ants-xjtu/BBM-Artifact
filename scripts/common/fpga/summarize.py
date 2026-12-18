@@ -36,12 +36,13 @@ def _aligned(left: pd.DataFrame, right: pd.DataFrame, path: Path) -> None:
 
 
 def _write_buffer_summary(source: Path, target: Path) -> None:
+    # Preserve sample zero when the archive supplies a complete raw counter set.
+    raw_drop = source / "total_dropped_pkt.csv"
+    raw = (source.name != "bbm" and raw_drop.is_file()
+           and all((source / f"{m}_usage.csv").is_file() for m in ("sram", "dram")))
+
     def usage(memory):
-        # Decoded captures can omit sample zero. Match the raw drop counter's clock.
-        raw = source / f"{memory}_usage.csv"
-        if source.name != "bbm" and raw.is_file():
-            return read_fpga_csv(raw)
-        return read_usage(source, memory)
+        return read_fpga_csv(source / f"{memory}_usage.csv") if raw else read_usage(source, memory)
 
     sram = usage("sram")
     dram = usage("dram")
@@ -51,10 +52,12 @@ def _write_buffer_summary(source: Path, target: Path) -> None:
         "sram_cells": sram.out.to_numpy(dtype=np.int64),
         "dram_cells": dram.out.to_numpy(dtype=np.int64),
     })
-    dropped_path = source / "total_dropped_pkt.csv"
     if source.name != "bbm":
-        dropped = read_dropped(source)[["clk", "n_dropped"]]
-        _aligned(sram, dropped, dropped_path)
+        if raw:
+            dropped = read_fpga_csv(raw_drop).rename(columns={"out": "n_dropped"})
+        else:
+            dropped = read_dropped(source)
+        _aligned(sram, dropped, source)
         result["dropped_packets"] = dropped.n_dropped.to_numpy(dtype=np.int64)
     result.to_csv(target / "buffer-summary.csv", index=False)
 
@@ -91,14 +94,13 @@ def _write_state_events(source: Path, target: Path) -> None:
 def _capture_ports(source: Path, case: str) -> pd.DataFrame:
     """Recompute Figure 31 from the same port and queue traces as the raw plotter."""
     config = import_module(f"scripts.appendix.fpga-supplement.{case}.config").PORT_UTILIZATION_CONFIG
-    backlogged = load_port_cycle_data(config, source)["methods"]
+    data = load_port_cycle_data(config, source)
+    backlogged = data["methods"]
+    burst = data["window_average"]["methods"]
     windows = config["overlay_window_us"]
     rows = []
     for port in config["active_ports"]:
         window = windows[port] if isinstance(windows, dict) else windows
-        overlay = dict(config, active_ports=(port,), window_us=window, ticks_us=(0, window),
-                       capture_window="configured", utilization_window="all")
-        burst = load_port_cycle_data(overlay, source)["methods"]
         for method, _ in config["methods"]:
             rows.append((method, port, backlogged[method]["port_means"][port],
                          burst[method]["port_means"][port], window))
