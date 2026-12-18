@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write panels to figures/<section>/quick-start/ or figures/<section>/reproduce/."""
+"""Write quick-start- or reproduce-prefixed PDFs alongside each experiment's reference PDFs."""
 
 import argparse
 from collections import Counter
@@ -77,7 +77,7 @@ def plot_scenarios(scenes, data, output):
 
 
 def panel_outputs(scenes, output, mode):
-    """Use each reference's section and filename, even when a case spans sections."""
+    """Map staged panels to the experiment directories listed in the paper index."""
     if mode not in ("quick-start", "reproduce"):
         raise ValueError(f"Invalid output mode: {mode}")
     files = {}
@@ -85,11 +85,14 @@ def panel_outputs(scenes, output, mode):
         for row in csv.DictReader(stream, delimiter="\t"):
             if row["scenario"] not in scenes:
                 continue
-            section, folder, filename = Path(row["pdf"]).relative_to("figures").parts
-            if section not in ("motivation", "evaluation", "appendix") or folder != "reference":
+            reference = Path(row["pdf"]).relative_to("figures")
+            filename = f"fig{int(row['figure']):02d}{row['panel']}.pdf"
+            if (len(reference.parts) < 3 or ".." in reference.parts
+                    or reference.parts[0] not in ("motivation", "evaluation", "appendix")
+                    or reference.name != f"reference-{filename}"):
                 raise ValueError(f"Invalid reference path in panels.tsv: {row['pdf']}")
             source = Path(row["rendered_pdf"]).name
-            target = output / section / mode / filename
+            target = output / reference.parent / f"{mode}-{filename}"
             if source in files or target in files.values():
                 raise ValueError(f"Duplicate panel in panels.tsv: {source} -> {target}")
             files[source] = target
@@ -101,7 +104,7 @@ def publish(scenes, data, output, mode):
     files = panel_outputs(scenes, output, mode)
     directories = Counter(target.parent for target in files.values())
     for directory in directories:
-        # A symlink in either new path component could redirect writes into reference/.
+        # A symlink in the experiment path could redirect writes outside figures/.
         if directory.resolve() != directory:
             raise ValueError(f"Refusing to write PDFs through a symlink: {directory}")
     output.mkdir(parents=True, exist_ok=True)
@@ -116,7 +119,7 @@ def publish(scenes, data, output, mode):
         for source, target in files.items():
             (stage / source).replace(target)
     for directory, count in directories.items():
-        print(f"Wrote {count} PDFs to {directory}")
+        print(f"Wrote {count} {mode} PDF{'s' if count != 1 else ''} to {directory}")
 
 
 def main():

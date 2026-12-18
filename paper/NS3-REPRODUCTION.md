@@ -14,10 +14,10 @@ The following packet-loss rates at 90% load match the paper. Figure 14 uses Them
 
 | Workload | BBM | DT-Hybrid | Themis | Occamy-Hybrid | LQD-Hybrid |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [MAWI](../figures/evaluation/reference/fig14a.pdf) | 0.9666% | 15.4412% | 22.0693% | 12.7601% | 11.7214% |
-| [SNDlib](../figures/evaluation/reference/fig14b.pdf) | 2.4534% | 17.8882% | 17.7224% | 12.2610% | 10.7582% |
+| [MAWI](../figures/evaluation/ns3/mawi-trace/reference-fig14a.pdf) | 0.9666% | 15.4412% | 22.0693% | 12.7601% | 11.7214% |
+| [SNDlib](../figures/evaluation/ns3/sndlib/reference-fig14b.pdf) | 2.4534% | 17.8882% | 17.7224% | 12.2610% | 10.7582% |
 
-BBM had zero loss through 80% load on both workloads. At 90% load, the MAWI ablation in [Figure 17(a)](../figures/evaluation/reference/fig17a.pdf) went from 15.4412% for DT to 5.4213% with parallelism, 4.0642% with proactive migration, and 0.9666% with all BBM components. [Figure 17(b)](../figures/evaluation/reference/fig17b.pdf) followed the same order at 17.8882%, 7.7209%, 6.1808%, and 2.4534%.
+BBM had zero loss through 80% load on both workloads. At 90% load, the MAWI ablation in [Figure 17(a)](../figures/evaluation/ns3/mawi-trace/reference-fig17a.pdf) went from 15.4412% for DT to 5.4213% with parallelism, 4.0642% with proactive migration, and 0.9666% with all BBM components. [Figure 17(b)](../figures/evaluation/ns3/sndlib/reference-fig17b.pdf) followed the same order at 17.8882%, 7.7209%, 6.1808%, and 2.4534%.
 
 The plotter rendered both backbone workloads together to share the Figure 14 scale. Figures 15, 16, and 29 used the existing local AI summary. The AI simulation was outside this rerun. Across Figures 14–17, all 224 plotted values matched, counting recurring series in each panel. All eight panels also matched the original PDFs pixel for pixel when rasterized with Poppler at 200 dpi.
 

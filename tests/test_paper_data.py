@@ -68,16 +68,18 @@ class PaperDataTests(unittest.TestCase):
                     (selector,), DATA.resolve(), (plot.ROOT / "figures").resolve(), "quick-start",
                 )
 
-    def test_publish_partitions_by_paper_section_and_mode(self):
+    def test_publish_places_prefixed_outputs_beside_references(self):
+        with (plot.ROOT / "paper/panels.tsv").open() as stream:
+            panels = list(csv.DictReader(stream, delimiter="\t"))
+
         def stage_panels(scenes, data, stage):
-            with (plot.ROOT / "paper/panels.tsv").open() as stream:
-                for row in csv.DictReader(stream, delimiter="\t"):
-                    if row["scenario"] in scenes:
-                        (stage / row["rendered_pdf"]).write_text(str(data))
+            for row in panels:
+                if row["scenario"] in scenes:
+                    (stage / row["rendered_pdf"]).write_text(str(data / row["rendered_pdf"]))
 
         with TemporaryDirectory() as tmp, patch.object(plot, "plot_scenarios", stage_panels):
             output = Path(tmp)
-            reference = output / "evaluation/reference/fig14b.pdf"
+            reference = output / "evaluation/ns3/sndlib/reference-fig14b.pdf"
             reference.parent.mkdir(parents=True)
             reference.write_text("original")
             local = plot.ROOT / "results"
@@ -85,15 +87,14 @@ class PaperDataTests(unittest.TestCase):
             plot.publish(plot.PLOT_CASES, DATA, output, "quick-start")
             plot.publish(("sndlib",), local, output, "reproduce")
 
-            self.assertEqual(reference.read_text(), "original")
-            self.assertEqual(len(list(output.glob("*/quick-start/*.pdf"))), 64)
-            self.assertEqual(len(list(output.glob("*/reproduce/*.pdf"))), 8)
-            self.assertEqual((output / "evaluation/quick-start/fig14b.pdf").read_text(), str(DATA))
-            self.assertEqual((output / "evaluation/reproduce/fig14b.pdf").read_text(), str(local))
-            self.assertTrue((output / "motivation/quick-start/fig03a.pdf").is_file())
-            self.assertTrue((output / "appendix/reproduce/fig26a.pdf").is_file())
-            self.assertFalse((output / "motivation/reproduce").exists())
-            self.assertFalse(list(output.glob("*.pdf")))
+            expected = {reference: "original"}
+            for row in panels:
+                path = output / Path(row["pdf"]).relative_to("figures")
+                name = path.name.removeprefix("reference-")
+                expected[path.with_name(f"quick-start-{name}")] = str(DATA / row["rendered_pdf"])
+                if row["scenario"] == "sndlib":
+                    expected[path.with_name(f"reproduce-{name}")] = str(local / row["rendered_pdf"])
+            self.assertEqual({p: p.read_text() for p in output.rglob("*.pdf")}, expected)
 
     def test_missing_panels_preserve_previous_output(self):
         def stage_one_panel(scenes, data, stage):
@@ -101,7 +102,7 @@ class PaperDataTests(unittest.TestCase):
 
         with TemporaryDirectory() as tmp, patch.object(plot, "plot_scenarios", stage_one_panel):
             output = Path(tmp)
-            previous = output / "evaluation/quick-start/fig14b.pdf"
+            previous = output / "evaluation/ns3/sndlib/quick-start-fig14b.pdf"
             previous.parent.mkdir(parents=True)
             previous.write_text("previous")
             with self.assertRaisesRegex(ValueError, "inconsistent with panels.tsv"):
@@ -109,15 +110,33 @@ class PaperDataTests(unittest.TestCase):
             self.assertEqual(previous.read_text(), "previous")
             self.assertEqual(list(output.rglob("*.pdf")), [previous])
 
-    def test_publish_rejects_mode_directory_symlink(self):
+    def test_publish_rejects_experiment_directory_symlink(self):
         with TemporaryDirectory() as tmp, patch.object(plot, "plot_scenarios") as render:
             output = Path(tmp)
-            reference = output / "evaluation/reference"
-            reference.mkdir(parents=True)
-            (output / "evaluation/quick-start").symlink_to(reference, target_is_directory=True)
+            directory = output / "evaluation/ns3/sndlib"
+            directory.parent.mkdir(parents=True)
+            (output / "other").mkdir()
+            directory.symlink_to(output / "other", target_is_directory=True)
             with self.assertRaisesRegex(ValueError, "symlink"):
                 plot.publish(("sndlib",), DATA, output, "quick-start")
             render.assert_not_called()
+
+    def test_panel_outputs_reject_reference_mode_and_unsafe_paths(self):
+        index = (plot.ROOT / "paper/panels.tsv").read_text()
+        reference = "figures/evaluation/ns3/sndlib/reference-fig14b.pdf"
+        with TemporaryDirectory() as tmp, patch.object(plot, "ROOT", Path(tmp)):
+            output = plot.ROOT / "figures"
+            manifest = plot.ROOT / "paper/panels.tsv"
+            manifest.parent.mkdir()
+            manifest.write_text(index)
+            with self.assertRaisesRegex(ValueError, "Invalid output mode"):
+                plot.panel_outputs(("sndlib",), output, "reference")
+            for invalid in ("figures/evaluation/../../reference-fig14b.pdf",
+                            "figures/other/ns3/sndlib/reference-fig14b.pdf",
+                            "figures/evaluation/ns3/sndlib/reproduce-fig14b.pdf"):
+                with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "Invalid reference path"):
+                    manifest.write_text(index.replace(reference, invalid))
+                    plot.panel_outputs(("sndlib",), output, "quick-start")
 
     def test_counter_round_trip(self):
         with TemporaryDirectory() as tmp:

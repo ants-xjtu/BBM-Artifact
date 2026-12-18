@@ -31,9 +31,9 @@ python plot.py --list
 python plot.py --case all --quick-start
 ```
 
-Expect 64 PDFs in `figures/<section>/quick-start/` across the [three paper sections](paper/README.md#figure-layout). The command draws 24 ns-3 panels, 32 FPGA panels, and eight panels comparing FPGA and ns-3 measurements.
+Expect 64 PDFs with the `quick-start-` prefix in the [experiment directories](paper/README.md#figure-layout) under `figures/`. The command draws 24 ns-3 panels, 32 FPGA panels, and eight panels comparing FPGA and ns-3 measurements.
 
-Compare `figures/evaluation/quick-start/fig14a.pdf` with the [Figure 14(a) reference](figures/evaluation/reference/fig14a.pdf). At 90% MAWI load, the [archived results](paper/data/evaluation/ns3/mawi-trace/across-load/bm-summary.csv) show **0.97% packet loss for BBM** and **15.44% for DT-Hybrid**. The plot multiplies `drop_rate` by 100.
+In `figures/evaluation/ns3/mawi-trace/`, compare `quick-start-fig14a.pdf` with the [Figure 14(a) reference](figures/evaluation/ns3/mawi-trace/reference-fig14a.pdf). At 90% MAWI load, the [archived results](paper/data/evaluation/ns3/mawi-trace/across-load/bm-summary.csv) show **0.97% packet loss for BBM** and **15.44% for DT-Hybrid**. The plot multiplies `drop_rate` by 100.
 
 ## Detailed Instructions
 
@@ -50,21 +50,16 @@ scripts/common/   Shared plotting helpers, data readers and FPGA converter
 paper/data/       Archived inputs grouped by paper section
 paper/panels.tsv  Scenario, plotting script, and filename for each panel
 results/          Local summaries and user-supplied FPGA captures
-figures/          Reference and generated PDFs by paper section
+figures/          Reference and generated PDFs by section and experiment
 ```
 
-Each section keeps the same panel filenames in three directories. Git tracks
-the paper PDFs in `reference/`. The plotter creates the other directories as needed.
+Each experiment directory under `figures/` keeps the paper PDFs (`reference-`)
+alongside plots from archived data (`quick-start-`) and local results
+(`reproduce-`). Git tracks only the reference PDFs.
 
-```text
-figures/
-├── motivation/{reference,quick-start,reproduce}/  # Figures 2–7
-├── evaluation/{reference,quick-start,reproduce}/  # Figures 10–17
-└── appendix/{reference,quick-start,reproduce}/    # Figures 24–34
-```
-
-The experiment directories under `scripts/`, `paper/data/`, and `results/` follow
-the paper sections. Each `scenario-N` stands for one of `scenario-1` through `scenario-4`.
+The directories under `figures/`, `paper/data/`, and `results/` follow the same
+experiment layout. Each `scenario-N` stands for one of `scenario-1` through
+`scenario-4`.
 
 ```text
 motivation/scenario-N/
@@ -73,7 +68,7 @@ evaluation/
   ns3/{sndlib,mawi-trace,leaf-spine-ai}/
 appendix/
   crosscheck/
-  themis-sweep/
+  themis-sweep/{sndlib,mawi-trace,leaf-spine-ai}/
   fpga-supplement/scenario-N/
 ```
 
@@ -107,10 +102,10 @@ The [figure index](paper/FIGURES.md) links to each original PDF and plotting scr
 
 [plot.py](plot.py) reads existing summaries and captures without running simulations. Each run replaces only the panels it generates in the selected mode. The reference PDFs and outputs from the other mode stay untouched.
 
-| Mode | Input data | Output directory |
+| Mode | Input data | Output files |
 | --- | --- | --- |
-| `--quick-start` | `paper/data/` | `figures/<section>/quick-start/` |
-| `--reproduce` (default) | `results/` | `figures/<section>/reproduce/` |
+| `--quick-start` | `paper/data/` | `figures/<experiment>/quick-start-fig*.pdf` |
+| `--reproduce` (default) | `results/` | `figures/<experiment>/reproduce-fig*.pdf` |
 
 ### Set up ns-3
 
@@ -139,7 +134,7 @@ python plot.py --case leaf-spine-ai --reproduce
 Expect 84 records (21 policies × 4 message sizes) in the native summary at
 `results/evaluation/ns3/leaf-spine-ai/ai-workload-summary.csv`. The runner copies the 68 Themis records to
 `results/appendix/themis-sweep/leaf-spine-ai/ai-workload-summary.csv`, and
-`plot.py` reads both directories to draw eight PDFs. For [Figure 15(b)](figures/evaluation/reference/fig15b.pdf),
+`plot.py` reads both directories to draw eight PDFs. For [Figure 15(b)](figures/evaluation/ns3/leaf-spine-ai/reference-fig15b.pdf),
 divide each policy's `max_jct_ns` by BBM's value at the same size. At 256 MB
 the archived DT-Hybrid ratio is about 1.154.
 

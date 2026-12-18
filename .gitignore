@@ -1,8 +1,8 @@
 __pycache__/
 *.py[cod]
 .venv/
-/figures/*/quick-start/
-/figures/*/reproduce/
+/figures/**/quick-start-fig*.pdf
+/figures/**/reproduce-fig*.pdf
 /figures/.plots-*/
 /results/**
 !/results/**/

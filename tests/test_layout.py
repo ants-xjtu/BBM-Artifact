@@ -33,22 +33,25 @@ class LayoutTests(unittest.TestCase):
                 self.assertTrue((plot.ROOT / "results" / directory).is_dir())
                 self.assertTrue(callable(plot.plotter(directory).render))
 
-    def test_reference_figures_follow_paper_sections(self):
+    def test_reference_figures_follow_experiment_directories(self):
         with (plot.ROOT / "paper/panels.tsv").open() as stream:
             rows = list(csv.DictReader(stream, delimiter="\t"))
 
         sections = Counter()
         for row in rows:
-            section = Path(row["scripts"]).relative_to("scripts").parts[0]
-            sections[section] += 1
-            name = f"fig{int(row['figure']):02d}{row['panel']}.pdf"
-            reference = Path("figures") / section / "reference" / name
+            directory = Path(row["scripts"]).parent.relative_to("scripts")
+            if directory == layout.THEMIS_SWEEP:
+                directory /= row["scenario"]
+            sections[directory.parts[0]] += 1
+            name = f"reference-fig{int(row['figure']):02d}{row['panel']}.pdf"
+            reference = Path("figures") / directory / name
             self.assertEqual(Path(row["pdf"]), reference)
             self.assertTrue((plot.ROOT / reference).is_file(), reference)
+            self.assertTrue((ARCHIVE / directory).is_dir(), directory)
 
         self.assertEqual(len({row["pdf"] for row in rows}), 64)
         self.assertEqual(sections, {"motivation": 14, "evaluation": 16, "appendix": 34})
-        self.assertTrue((plot.ROOT / "figures/motivation/reference/fig02.pdf").is_file())
+        self.assertTrue((plot.ROOT / "figures/motivation/reference-fig02.pdf").is_file())
 
     def test_archive_mirrors_section_layout(self):
         for case in plot.FPGA:
