@@ -12,6 +12,7 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.backends.backend_pdf import PdfFile, RendererPdf
+from matplotlib.texmanager import TexManager
 from matplotlib.transforms import Bbox
 
 from .styles import (
@@ -41,6 +42,14 @@ def paper_panel(func):
             return func(*args, **kwargs)
 
     return render_with_paper_panel
+
+
+def tex_line_metrics(text, fontsize):
+    """Return the line height and extra gap above it in points."""
+    # Matplotlib's TeX layout ignores Text.linespacing. The paper's 1.2
+    # spacing adds 20% of the lower line's ascent, preserving its descent.
+    _, height, descent = TexManager.get_text_width_height_descent(text, fontsize)
+    return height, 0.2 * (height - descent)
 
 
 def comparison_y_ticks(ax, *, nbins=9):

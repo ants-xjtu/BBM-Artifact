@@ -25,8 +25,7 @@ def customize_dt_buffer(plot, data, scenario):
 def customize_2d2s_buffer(plot, data, scenario):
     plot.ax.legend(loc="upper right", bbox_to_anchor=(1, 0.8))
     time_us, sram_mb = migration_point(data, 35)
-    # Keep the label above the legend even when the measured SRAM peak shifts.
     annotate_migration(
         plot, time_us, sram_mb + 0.1, "2 queues migrate to DRAM",
-        (time_us + 8, 0.91 * scenario.max_buffer_mb),
+        (time_us + 8, sram_mb + 0.25),
     )

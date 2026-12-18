@@ -50,13 +50,30 @@ class MotivationPlotTests(unittest.TestCase):
             buffer = self.axes[f"buffer-occupancy-pathological-{bm}.pdf"]
             lines, gap = _migration_label(buffer)
             self.assertEqual(lines[0], r"$t=35\mu$s:")
-            self.assertEqual(gap, 0)
+            self.assertAlmostEqual(gap, 3.04414, places=5)
             axis = self.axes[f"dram-throughput-pathological-{bm}.pdf"]
             self.assertEqual(axis.get_ylim(), (0, 800))
-            texts = [text.replace("\n", "") for text in _texts(axis)]
+            texts = _texts(axis)
             self.assertIn("Attainable Max Bandwidth", texts)
             self.assertIn(rf"Read: $\sim${read}Gbps", texts)
-            self.assertIn(rf"Write: $\sim${write}Gbps", texts)
+            if bm == "dt":
+                self.assertIn(rf"Write: $\sim${write}Gbps", texts)
+            else:
+                self.assertIn(rf"$\sim${write}Gbps", texts)
+
+    def test_scenario_one_two_queue_annotations(self):
+        occupancy = self.axes["buffer-occupancy-pathological-dt-2d2s.pdf"]
+        callout, = (artist for artist in occupancy.artists if isinstance(artist, AnnotationBbox))
+        # The trace reaches 1.57470703125 MB at 35 microseconds.
+        self.assertEqual(callout.xybox, (43, 1.57470703125 + 0.25))
+
+        throughput = self.axes["dram-throughput-pathological-dt-2d2s.pdf"]
+        value = next(text for text in throughput.texts if text.get_text() == r"$\sim$479Gbps")
+        heading = next(text for text in throughput.texts if text.get_text() == "Write:")
+        self.assertEqual(heading.xy, value.get_position())
+        self.assertEqual(heading.anncoords, "offset points")
+        self.assertEqual(heading.xyann[0], 0)
+        self.assertAlmostEqual(heading.xyann[1], 24.57604, places=5)
 
     def test_scenario_two_window_and_drop_comparison(self):
         for bm in ("dt", "small_dram", "large_dram"):

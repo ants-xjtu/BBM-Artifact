@@ -4,15 +4,12 @@ from scripts.common.fpga.drop_markers import annotate_packet_drops, visible_drop
 from scripts.motivation.migration import annotate_migration, migration_point
 
 
-MIGRATION_LINE_SPACING = 1.2
-
-
 def customize_dt_buffer(plot, data, scenario):
     time_us, sram_mb = migration_point(data, 19)
     plot.ax.set_xlim(left=-30)
     annotate_migration(
         plot, time_us, sram_mb, "Migrate", (time_us - 10, sram_mb + 0.3),
-        ha="right", linespacing=MIGRATION_LINE_SPACING,
+        ha="right",
     )
     times, occupancy = visible_drops(data, scenario)
     if times.size:
@@ -29,7 +26,7 @@ def customize_2d_buffer(plot, data, scenario):
     plot.ax.set_xlim(left=-40)
     annotate_migration(
         plot, time_us, sram_mb, "Migrate", (time_us - 8, sram_mb + 0.5),
-        ha="right", linespacing=MIGRATION_LINE_SPACING,
+        ha="right",
     )
     times, occupancy = visible_drops(data, scenario)
     if times.size:

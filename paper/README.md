@@ -189,8 +189,11 @@ first 100 µs, DT drops 58 packets and DT-2D2S drops none. The original
 plotter computes read throughput as total throughput minus write throughput
 in 5 µs bins. The read/write averages round to 328/328 Gbps in Figure 3(b)
 and 204/479 Gbps in Figure 4(b).
-These values match the paper. The migration callouts in Figures 3(a) and 4(a)
-and the two-line write label in Figure 4(b) differ slightly in layout.
+
+The plotter uses TeX font metrics to reproduce the paper's 1.2 line spacing
+in the migration callouts in Figures 3(a), 4(a) and 7. It applies the same
+spacing to the two-line write label in Figure 4(b). Figure 4(a) places the
+callout 0.25 MB above the SRAM occupancy at the migration time.
 
 Figure 31(a) uses the same runs as Figures 3 and 4. The DT utilization over
 the first 100 µs is 91.56%, 90.88%, 90.24% and 89.60% on ports 0–3.

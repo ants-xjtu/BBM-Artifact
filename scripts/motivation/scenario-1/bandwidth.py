@@ -3,6 +3,7 @@
 import numpy as np
 
 from scripts.common import styles as palette
+from scripts.common.plotting import tex_line_metrics
 
 
 def _attainable_bandwidth(ax, scenario):
@@ -30,11 +31,16 @@ def _label_averages(ax, data, *, read_x, write_x, read_offset, write_end, multil
         read_x, read_height / 2 + read_offset,
         r"Read: $\sim${:.0f}Gbps".format(read_mean), **style,
     )
-    ax.text(
-        write_x, read_height + write_height / 2 - 50,
-        "Write: " + ("\n" if multiline else "") + r"$\sim${:.0f}Gbps".format(write_mean),
-        **style,
-    )
+    write_y = read_height + write_height / 2 - 50
+    value = r"$\sim${:.0f}Gbps".format(write_mean)
+    if multiline:
+        # Anchor the value on the curve and place the heading in font units.
+        ax.text(write_x, write_y, value, **style)
+        height, gap = tex_line_metrics(value, style["fontsize"])
+        ax.annotate("Write:", xy=(write_x, write_y), xytext=(0, height + gap),
+                    textcoords="offset points", **style)
+    else:
+        ax.text(write_x, write_y, "Write: " + value, **style)
 
 
 def customize_dt_bandwidth(plot, data, scenario):
