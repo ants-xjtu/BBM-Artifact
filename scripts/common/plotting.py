@@ -240,13 +240,14 @@ def aligned_exports(groups, *, fixed_canvas=True):
         _ALIGNED_EXPORTS.reset(token)
 
 
-def savefig(fig, output, fixed_canvas=False, **kwargs):
+def savefig(fig, output, fixed_canvas=False, *, pdf_size_decimals=None, **kwargs):
     """Export all visible content with no added outer padding.
 
     ``fixed_canvas`` retains the shared subplot layout for existing callers,
     but the exported page is always cropped to content.  Panel page dimensions
     may therefore differ when their labels or legends have different extents.
-    Additional backend options (e.g. preview DPI) do not override cropping.
+    For individual PDFs, pdf_size_decimals rounds the page size in points
+    without moving the lower-left corner of the content.
     """
     if fixed_canvas:
         fig.subplots_adjust(**fixed_canvas_margins)
@@ -258,7 +259,12 @@ def savefig(fig, output, fixed_canvas=False, **kwargs):
             raise ValueError("duplicate aligned export: " + name)
         batch[1][name] = (fig, output, dict(kwargs), copy.deepcopy(dict(mpl.rcParams)))
         return
-    kwargs.update(bbox_inches='tight', pad_inches=0)
+    box = 'tight'
+    if pdf_size_decimals is not None:
+        box = _pdf_content_bbox(fig, kwargs.get("bbox_extra_artists"))
+        box.x1 = box.x0 + round(box.width * 72, pdf_size_decimals) / 72
+        box.y1 = box.y0 + round(box.height * 72, pdf_size_decimals) / 72
+    kwargs.update(bbox_inches=box, pad_inches=0)
     fig.savefig(os.fspath(output) if isinstance(output, (str, os.PathLike)) else output, **kwargs)
 
 

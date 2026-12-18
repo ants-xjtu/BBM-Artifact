@@ -143,13 +143,16 @@ def _main(curves, path, upper):
         ax.set_ylim(0, upper)
         myplot.comparison_y_ticks(ax, nbins=5)
         ax.set_ylabel(r"Packet Loss Rate (\%)")
-        ax.set_xlabel(r"Load (\%)")
+        # Figure 14 uses a gap of 326.8 thousandths of the label font size.
+        gap_pt = 0.3268 * ax.xaxis.label.get_fontsize()
+        ax.set_xlabel(rf"Load\hspace{{{gap_pt:g}pt}}(\%)")
         for index, (method, label) in enumerate(METHODS.items()):
             ax.plot(LOADS, curves[method], label=label, zorder=100, clip_on=False,
                     **styles[method], **myplot.markerstyles[index])
         ax.legend()
         fig.subplots_adjust(left=0.21, right=0.97, bottom=0.19, top=0.96)
-        myplot.savefig(fig, path, facecolor=fig.get_facecolor())
+        # Match the paper's six-decimal PDF page dimensions for both panels.
+        myplot.savefig(fig, path, facecolor=fig.get_facecolor(), pdf_size_decimals=6)
     finally:
         plt.close(fig)
 
