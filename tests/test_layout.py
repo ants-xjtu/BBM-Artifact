@@ -21,8 +21,9 @@ class LayoutTests(unittest.TestCase):
         with (plot.ROOT / "paper/panels.tsv").open() as stream:
             rows = list(csv.DictReader(stream, delimiter="\t"))
         self.assertEqual(len(rows), 64)
+        self.assertEqual({row["scenario"] for row in rows}, set(plot.PLOT_CASES))
         directories = {Path(row["scripts"]).parent.relative_to("scripts") for row in rows}
-        expected = {section / f"case-{n}" for section in layout.FPGA_SECTIONS for n in range(1, 5)}
+        expected = {section / f"scenario-{n}" for section in layout.FPGA_SECTIONS for n in range(1, 5)}
         expected.update(layout.NS3_EVALUATION / name for name in NS3_CASES)
         expected.update((layout.CROSSCHECK, layout.THEMIS_SWEEP))
         self.assertEqual(directories, expected)
@@ -52,20 +53,20 @@ class LayoutTests(unittest.TestCase):
     def test_section_capture_precedence_and_crosscheck(self):
         with TemporaryDirectory() as tmp:
             data = Path(tmp)
-            motivation = data / "motivation/case-2"
-            evaluation = data / "evaluation/fpga/case-2"
-            supplement = data / "appendix/fpga-supplement/case-2"
+            motivation = data / "motivation/scenario-2"
+            evaluation = data / "evaluation/fpga/scenario-2"
+            supplement = data / "appendix/fpga-supplement/scenario-2"
             comparison = data / "appendix/crosscheck/fpga"
             (motivation / "dt").mkdir(parents=True)
             (motivation / "dt/port.csv").touch()
-            self.assertEqual(layout.fpga_directory(data, "motivation-2", layout.FPGA_EVALUATION),
+            self.assertEqual(layout.fpga_directory(data, "scenario-2", layout.FPGA_EVALUATION),
                              motivation)
             (evaluation / "bbm").mkdir(parents=True)
             (evaluation / "bbm/buffer-summary.csv").touch()
             supplement.mkdir(parents=True)
             (supplement / "port-utilization.tsv").touch()
             for section, path in zip(layout.FPGA_SECTIONS, (motivation, evaluation, supplement)):
-                self.assertEqual(layout.fpga_directory(data, "motivation-2", section), path)
+                self.assertEqual(layout.fpga_directory(data, "scenario-2", section), path)
             self.assertEqual(layout.crosscheck_captures(data),
                              {"dt": motivation / "dt", "bbm": evaluation / "bbm"})
             (comparison / "dt").mkdir(parents=True)
@@ -73,6 +74,20 @@ class LayoutTests(unittest.TestCase):
             # A partial dedicated comparison must not silently mix two experiments.
             self.assertEqual(layout.crosscheck_captures(data),
                              {"dt": comparison / "dt", "bbm": comparison / "bbm"})
+
+    def test_scenario_directories_take_precedence_over_legacy_captures(self):
+        with TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            for section in layout.FPGA_SECTIONS:
+                legacy = data / section / "case-2"
+                native = data / section / "scenario-2"
+                (legacy / "dt").mkdir(parents=True)
+                (legacy / "dt/port.csv").touch()
+                native.mkdir(parents=True)
+                self.assertEqual(layout.fpga_directory(data, "scenario-2", section), legacy)
+                (native / "dt").mkdir()
+                (native / "dt/port.csv").touch()
+                self.assertEqual(layout.fpga_directory(data, "scenario-2", section), native)
 
     def test_summary_outputs_and_themis_selection(self):
         with TemporaryDirectory() as tmp, patch.object(run, "RESULTS", Path(tmp)):
@@ -99,7 +114,7 @@ class LayoutTests(unittest.TestCase):
                             self.assertEqual(list(csv.DictReader(dst)), selected)
 
     def test_shared_fpga_queues(self):
-        for case in ("case-2", "case-3"):
+        for case in ("scenario-2", "scenario-3"):
             with self.subTest(case=case):
                 evaluation = ARCHIVE / layout.FPGA_EVALUATION / case / "bbm/dram_voq_len.csv"
                 supplement = ARCHIVE / layout.FPGA_SUPPLEMENT / case / "bbm/dram_voq_len.csv"

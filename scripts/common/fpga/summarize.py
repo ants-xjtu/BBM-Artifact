@@ -18,14 +18,14 @@ import pandas as pd
 
 from scripts.cases import FPGA
 from scripts.common.fpga.data import read_dropped, read_usage
-from scripts.layout import FPGA_EVALUATION, FPGA_SUPPLEMENT, MOTIVATION, fpga_path
+from scripts.layout import FPGA_EVALUATION, FPGA_SUPPLEMENT, MOTIVATION, fpga_capture_name, fpga_path
 
 
 PORT_TABLES = {
-    "motivation-1": "31a-ports.tsv",
-    "motivation-2": "31b-ports.tsv",
-    "motivation-3": "31c-ports.tsv",
-    "motivation-4": "31d-ports.tsv",
+    "scenario-1": "31a-ports.tsv",
+    "scenario-2": "31b-ports.tsv",
+    "scenario-3": "31c-ports.tsv",
+    "scenario-4": "31d-ports.tsv",
 }
 
 
@@ -89,7 +89,7 @@ def summarize(source: Path, output: Path) -> None:
     if not fpga.is_dir() or not analysis.is_dir():
         raise ValueError("source must contain fpga-results/ and analysis/")
     for case in FPGA:
-        scenario_source = fpga / case.replace("-", "_")
+        scenario_source = fpga / fpga_capture_name(case)
         motivation_target = output / fpga_path(MOTIVATION, case)
         evaluation_target = output / fpga_path(FPGA_EVALUATION, case) / "bbm"
         supplement_target = output / fpga_path(FPGA_SUPPLEMENT, case)
@@ -113,7 +113,7 @@ def summarize(source: Path, output: Path) -> None:
                 _write_bbm_queues(method, queue_target, tuple(rows.output_port))
                 # Figures 11 and 12 also use the DRAM queue trace.
                 queue = queue_target / "dram_voq_len.csv"
-                if case in ("motivation-2", "motivation-3") and (method / queue.name).is_file():
+                if case in ("scenario-2", "scenario-3") and (method / queue.name).is_file():
                     shutil.copyfile(queue, evaluation_target / queue.name)
 
 

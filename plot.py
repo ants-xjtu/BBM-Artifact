@@ -31,7 +31,7 @@ def available_cases(cases, data):
             if not any(ns3.glob("*.csv")):
                 missing = f"no ns-3 summaries under {ns3}"
             elif not any(any(path.glob("*.csv")) for path in crosscheck_captures(data).values()):
-                missing = "no FPGA inputs for the case 2 comparison"
+                missing = "no FPGA inputs for the scenario 2 comparison"
         if missing:
             if len(cases) == 1:
                 raise FileNotFoundError(f"{case}: {missing}")
@@ -80,9 +80,8 @@ def publish(scenes, data, output):
 
     # Paper numbers are output names only. A scenario can supply panels for
     # several figures, and one figure can combine several scenarios.
-    datasets = {FPGA.get(scene, scene) for scene in scenes}
     with (ROOT / "paper/panels.tsv").open(encoding="utf-8", newline="") as stream:
-        panels = [row for row in csv.DictReader(stream, delimiter="\t") if row["scenario"] in datasets]
+        panels = [row for row in csv.DictReader(stream, delimiter="\t") if row["scenario"] in scenes]
     output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".plots-", dir=output) as tmp:
         stage = Path(tmp)

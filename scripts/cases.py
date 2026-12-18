@@ -2,11 +2,12 @@
 
 BACKBONE = ("sndlib", "mawi-trace")
 NS3_CASES = (*BACKBONE, "leaf-spine-ai")
+# Scenario selectors and their original combined capture directory names.
 FPGA = {
-    "motivation-1": "pathological",
-    "motivation-2": "differentiation",
-    "motivation-3": "granularity",
-    "motivation-4": "reactive",
+    "scenario-1": "pathological",
+    "scenario-2": "differentiation",
+    "scenario-3": "granularity",
+    "scenario-4": "reactive",
 }
 
 

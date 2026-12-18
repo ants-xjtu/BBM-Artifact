@@ -1,1 +1,1 @@
-"""Plots for the four FPGA motivation cases."""
+"""Plots for the four FPGA motivation scenarios."""

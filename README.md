@@ -41,7 +41,7 @@ Compare `figures/fig14a.pdf` with [Figure 14(a)](paper/figures/fig14a.pdf). At 9
 
 ```text
 run.py            Run ns-3 cases and summarize raw records
-plot.py           Render selected cases as paper panels
+plot.py           Render selected scenarios as paper panels
 ns3/              Simulator submodule with Ramulator and analysis tools
 ns3/results/      Raw records from local simulations
 fpga/             BBM FPGA implementation submodule
@@ -55,17 +55,17 @@ figures/          Generated PDFs
 ```
 
 The experiment directories under `scripts/`, `paper/data/`, and `results/` follow
-the paper sections. Each `case-N` stands for one of `case-1` through `case-4`.
+the paper sections. Each `scenario-N` stands for one of `scenario-1` through `scenario-4`.
 
 ```text
-motivation/case-N/
+motivation/scenario-N/
 evaluation/
-  fpga/case-N/
+  fpga/scenario-N/
   ns3/{sndlib,mawi-trace,leaf-spine-ai}/
 appendix/
   crosscheck/
   themis-sweep/
-  fpga-supplement/case-N/
+  fpga-supplement/scenario-N/
 ```
 
 `paper/data/` and `results/` use the same data layout. Archived FPGA inputs are
@@ -73,26 +73,26 @@ split by their role so each paper section has an independent source directory.
 The full ns-3 summaries live under `evaluation/ns3/`, while the Themis-only
 copies used by Figures 26–30 live under `appendix/themis-sweep/`.
 
-One FPGA case selection, such as `--case motivation-2`, draws the motivation,
-evaluation and supplementary panels for that case. Each ns-3 workload selection
+Selecting an FPGA scenario with `--case scenario-2`, for example, draws its
+motivation, evaluation and supplementary panels. Each ns-3 workload selection
 draws both its evaluation and Themis panels. The [Themis plotter](scripts/appendix/themis-sweep/plot.py)
 reads one subdirectory per workload under `results/appendix/themis-sweep/`.
 
 ### Choose an experiment
 
-| CLI case | Paper figures | Inputs for a new run or comparison | PDFs |
+| `--case` value | Paper figures | Inputs for a new run or comparison | PDFs |
 | --- | --- | --- | ---: |
 | `leaf-spine-ai` | 15, 16, 29 | Locally generated AllToAllv traffic | 8 |
 | `mawi-trace` | 14a, 17a, 26b, 28, 30b | Eight sets of precomputed traces | 8 |
 | `sndlib` | 14b, 17b, 26a, 27, 30a | 720 hourly traffic matrices | 8 |
-| `motivation-1` | 3, 4, 10, 31a, 32 | FPGA captures for `bbm`, `dt`, `dt-2d2s` | 9 |
-| `motivation-2` | 5, 11, 31b, 33 | FPGA captures for `bbm`, `dt`, `small_dram`, `large_dram` | 9 |
-| `motivation-3` | 6, 12, 31c, 34 | FPGA captures for `bbm`, `dt`, `dt-1d2s`, `dt-2d1s`, `route-admin` | 9 |
-| `motivation-4` | 7, 13, 31d | FPGA captures for `bbm`, `dt`, `dt-2d` | 5 |
+| `scenario-1` | 3, 4, 10, 31a, 32 | FPGA captures for `bbm`, `dt`, `dt-2d2s` | 9 |
+| `scenario-2` | 5, 11, 31b, 33 | FPGA captures for `bbm`, `dt`, `small_dram`, `large_dram` | 9 |
+| `scenario-3` | 6, 12, 31c, 34 | FPGA captures for `bbm`, `dt`, `dt-1d2s`, `dt-2d1s`, `route-admin` | 9 |
+| `scenario-4` | 7, 13, 31d | FPGA captures for `bbm`, `dt`, `dt-2d` | 5 |
 | `crosscheck` | 24, 25 | Scenario 2 FPGA and ns-3 measurements for `bbm` and `dt` | 8 |
 | `all` | All listed panels | All available cases | 64 |
 
-Pass `--case` once with a single name or `all`. Use `python run.py --list` to list the three ns-3 cases and `python plot.py --list` to see the [FPGA cases](#plot-fpga-measurements) as well.
+Pass `--case` once with a single name or `all`. Use `python run.py --list` to list the three ns-3 cases and `python plot.py --list` to see the [FPGA scenarios](#plot-fpga-measurements) as well.
 
 The [figure index](paper/FIGURES.md) links to each original PDF and plotting script. Figure 2 is a hardware reference only.
 
@@ -187,33 +187,33 @@ git submodule update --init --recursive -- fpga
 Plotting existing measurements does not require the FPGA submodule. To redraw one scenario or the FPGA and ns-3 comparison from the archived summaries, run either command.
 
 ```bash
-python plot.py --case motivation-1 --quick-start
+python plot.py --case scenario-1 --quick-start
 python plot.py --case crosscheck --quick-start
 ```
 
 For your own measurements, keep each method in a separate directory and select
-its case. The local FPGA inputs are split by the paper section.
+its scenario. The local FPGA inputs are split by the paper section.
 
 - Non-BBM captures for Figures 3–7 go under
-  `results/motivation/case-N/<method>/`.
+  `results/motivation/scenario-N/<method>/`.
 - BBM captures for Figures 10–13 go under
-  `results/evaluation/fpga/case-N/bbm/`.
+  `results/evaluation/fpga/scenario-N/bbm/`.
 - Supplement inputs for Figures 31–34 go under
-  `results/appendix/fpga-supplement/case-N/`.
+  `results/appendix/fpga-supplement/scenario-N/`.
 
-For the supplement, provide `port-utilization.tsv` for a case, or the raw
-`port.csv` and `voq_len.csv` files for each method. Cases 1–3 also need the BBM
-queue traces in the supplement directory. A complete combined case tree may be
-placed at `results/motivation/case-N/` when the evaluation or supplement
-directory has no measurements. The plotter also accepts the existing legacy equivalents,
-including `results/fpga/motivation-<n>/`, the old scenario names, and the ZIP's
-original `results/fpga/motivation_<n>/` and `results/fpga-results/motivation_<n>/`
-paths.
+For the supplement, provide `port-utilization.tsv` for a scenario, or the raw
+`port.csv` and `voq_len.csv` files for each method. Scenarios 1–3 also need the BBM
+queue traces in the supplement directory.
+
+If a section's `scenario-N/` directory has no measurements, the plotter checks
+the previous `case-N/` directory in that section. It also accepts combined
+captures under `results/motivation/scenario-N/` and the
+[older capture paths](paper/README.md#fpga-captures).
 
 For `crosscheck`, put the ns-3 tables under `results/appendix/crosscheck/ns3/`.
 Dedicated FPGA captures under
 `results/appendix/crosscheck/fpga/{bbm,dt}/` take precedence. Without them, the
-plotter uses BBM from `results/evaluation/fpga/case-2/bbm/` and DT from
-`results/motivation/case-2/dt/`.
+plotter uses BBM from `results/evaluation/fpga/scenario-2/bbm/` and DT from
+`results/motivation/scenario-2/dt/`.
 
 An explicit case requires its inputs. With `--case all`, missing FPGA scenarios and comparisons are reported and skipped. Incomplete captures can still cause an error. See the [capture file list](paper/README.md#fpga-captures) and [reproducibility notes](paper/README.md#reproducibility-notes).

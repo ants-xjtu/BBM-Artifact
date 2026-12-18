@@ -16,7 +16,7 @@ from scripts.evaluation.ns3 import ai, themis
 from scripts.layout import crosscheck_captures, fpga_directory
 
 
-PORT_UTILIZATION_CONFIG = import_module("scripts.appendix.fpga-supplement.case-2.config").PORT_UTILIZATION_CONFIG
+PORT_UTILIZATION_CONFIG = import_module("scripts.appendix.fpga-supplement.scenario-2.config").PORT_UTILIZATION_CONFIG
 sweep = import_module("scripts.appendix.themis-sweep.plot")
 DATA = plot.ROOT / "paper/data"
 
@@ -35,14 +35,11 @@ class PaperDataTests(unittest.TestCase):
     def test_motivation_directories(self):
         self.assertEqual(tuple(plot.available_cases(plot.PLOT_CASES, DATA)), plot.PLOT_CASES)
         for case in plot.FPGA:
-            self.assertEqual(
-                fpga_directory(DATA, case),
-                DATA / "motivation" / case.replace("motivation-", "case-"),
-            )
+            self.assertEqual(fpga_directory(DATA, case), DATA / "motivation" / case)
         self.assertEqual(crosscheck_captures(DATA)["bbm"],
-                         DATA / "evaluation/fpga/case-2/bbm")
+                         DATA / "evaluation/fpga/scenario-2/bbm")
         self.assertEqual(crosscheck_captures(DATA)["dt"],
-                         DATA / "motivation/case-2/dt")
+                         DATA / "motivation/scenario-2/dt")
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             for directory in ("fpga-results/motivation_2", "fpga/motivation_2",
@@ -50,10 +47,20 @@ class PaperDataTests(unittest.TestCase):
                 path = root / directory
                 (path / "dt").mkdir(parents=True)
                 (path / "dt/port.csv").touch()
-                self.assertEqual(fpga_directory(root, "motivation-2"), path)
+                self.assertEqual(fpga_directory(root, "scenario-2"), path)
                 self.assertEqual(crosscheck_captures(root)["dt"], path / "dt")
             with self.assertRaises(FileNotFoundError):
-                tuple(plot.available_cases(("motivation-1",), root))
+                tuple(plot.available_cases(("scenario-1",), root))
+
+    def test_scenario_selectors_dispatch_individual_targets(self):
+        for number in range(1, 5):
+            selector = f"scenario-{number}"
+            argv = ["plot.py", "--case", selector, "--quick-start"]
+            with self.subTest(selector=selector), patch("sys.argv", argv), patch.object(plot, "publish") as publish:
+                plot.main()
+                publish.assert_called_once_with(
+                    (selector,), DATA.resolve(), (plot.ROOT / "figures").resolve()
+                )
 
     def test_counter_round_trip(self):
         with TemporaryDirectory() as tmp:
@@ -70,14 +77,14 @@ class PaperDataTests(unittest.TestCase):
                 self.assertEqual(read_dropped(source).dropped_bytes.tolist(), [0, 16 * 8192])
 
     def test_migration_drops_and_port_windows(self):
-        self.assertEqual(migration_time_us(DATA / "motivation/case-1/dt"), 29)
-        path = DATA / "motivation/case-2"
+        self.assertEqual(migration_time_us(DATA / "motivation/scenario-1/dt"), 29)
+        path = DATA / "motivation/scenario-2"
         for method, kib in (("dt", 440), ("small_dram", 696), ("large_dram", 0)):
             drops = read_dropped(path / method)
             self.assertEqual(drops.loc[drops.clk == 300 * 400, "dropped_bytes"].item(), kib * 1024)
         summary = load_port_summary(
             PORT_UTILIZATION_CONFIG,
-            DATA / "appendix/fpga-supplement/case-2/port-utilization.tsv",
+            DATA / "appendix/fpga-supplement/scenario-2/port-utilization.tsv",
         )
         self.assertAlmostEqual(summary["methods"]["bbm"]["port_means"][0], 99.96438193524818)
         self.assertAlmostEqual(summary["window_average"]["methods"]["bbm"]["port_means"][0], 99.952)

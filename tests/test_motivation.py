@@ -45,7 +45,7 @@ class MotivationPlotTests(unittest.TestCase):
         self.assertEqual(len(self.axes), 14)
         self.assertFalse(any("-bbm.pdf" in name for name in self.axes))
 
-    def test_case_one_migration_and_bandwidth_averages(self):
+    def test_scenario_one_migration_and_bandwidth_averages(self):
         for bm, read, write in (("dt", 324, 321), ("dt-2d2s", 203, 479)):
             buffer = self.axes[f"buffer-occupancy-pathological-{bm}.pdf"]
             lines, gap = _migration_label(buffer)
@@ -58,7 +58,7 @@ class MotivationPlotTests(unittest.TestCase):
             self.assertIn(rf"Read: $\sim${read}Gbps", texts)
             self.assertIn(rf"Write: $\sim${write}Gbps", texts)
 
-    def test_case_two_window_and_drop_comparison(self):
+    def test_scenario_two_window_and_drop_comparison(self):
         for bm in ("dt", "small_dram", "large_dram"):
             axis = self.axes[f"buffer-occupancy-differentiation-{bm}.pdf"]
             self.assertEqual(axis.get_xlim(), (0, 280))
@@ -68,7 +68,7 @@ class MotivationPlotTests(unittest.TestCase):
         self.assertEqual(comparison.get_ylim(), (-5, 800))
         self.assertEqual([line.get_label() for line in comparison.lines], ["BM1", "BM2", "BM3"])
 
-    def test_case_three_points_two_queue_drops_at_first_marker(self):
+    def test_scenario_three_points_two_queue_drops_at_first_marker(self):
         axis = self.axes["buffer-occupancy-granularity-dt-2d1s.pdf"]
         annotation = next(text for text in axis.texts if text.get_text() == "Packet Drops")
         marker = next(line for line in axis.lines if line.get_marker() == "x")
@@ -79,7 +79,7 @@ class MotivationPlotTests(unittest.TestCase):
         route_admin = self.axes["buffer-occupancy-granularity-route-admin.pdf"]
         self.assertNotIn("Packet Drops", _texts(route_admin))
 
-    def test_case_four_migration_times_and_axes(self):
+    def test_scenario_four_migration_times_and_axes(self):
         for bm, left, time in (("dt", -30, 19), ("dt-2d", -40, 4)):
             axis = self.axes[f"buffer-occupancy-reactive-{bm}.pdf"]
             self.assertEqual(axis.get_xlim(), (left, 160))

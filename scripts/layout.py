@@ -14,7 +14,12 @@ FPGA_SECTIONS = (MOTIVATION, FPGA_EVALUATION, FPGA_SUPPLEMENT)
 
 
 def fpga_path(section, case):
-    return section / f"case-{case.removeprefix('motivation-')}"
+    return section / case
+
+
+def fpga_capture_name(case):
+    """Directory name in the original FPGA capture archive."""
+    return f"motivation_{case.removeprefix('scenario-')}"
 
 
 def has_capture(directory):
@@ -22,12 +27,16 @@ def has_capture(directory):
 
 
 def fpga_directory(data, case, section=MOTIVATION):
-    """Prefer a section's own captures, then a complete, combined case directory."""
-    native = case.replace("-", "_")
+    """Prefer section-specific captures, then a combined scenario directory."""
+    native = fpga_capture_name(case)
+    # Git leaves untracked measurements in the old directories after an update.
+    legacy = f"case-{case.removeprefix('scenario-')}"
     candidates = (
         data / fpga_path(section, case),
+        data / section / legacy,
         data / fpga_path(MOTIVATION, case),
-        data / "fpga" / case,  # Combined captures from older checkouts.
+        data / MOTIVATION / legacy,
+        data / "fpga" / native.replace("_", "-"),
         data / "fpga" / FPGA[case],
         data / "fpga" / native,
         data / "fpga-results" / native,
@@ -45,13 +54,13 @@ def crosscheck_directory(data):
 
 
 def crosscheck_captures(data):
-    """Use a dedicated comparison pair or the two FPGA runs from case 2."""
+    """Use a dedicated comparison pair or the two FPGA runs from scenario 2."""
     dedicated = crosscheck_directory(data) / "fpga"
     if has_capture(dedicated):
         return {method: dedicated / method for method in ("bbm", "dt")}
     return {
-        "bbm": fpga_directory(data, "motivation-2", FPGA_EVALUATION) / "bbm",
-        "dt": fpga_directory(data, "motivation-2") / "dt",
+        "bbm": fpga_directory(data, "scenario-2", FPGA_EVALUATION) / "bbm",
+        "dt": fpga_directory(data, "scenario-2") / "dt",
     }
 
 

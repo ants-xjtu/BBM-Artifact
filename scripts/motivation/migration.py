@@ -1,4 +1,4 @@
-"""Queue migration annotations shared by the pathological and reactive cases."""
+"""Queue migration annotations shared by the pathological and reactive scenarios."""
 
 from pathlib import Path
 import warnings
