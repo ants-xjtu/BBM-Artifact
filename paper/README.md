@@ -12,9 +12,9 @@ After [setting up the plotting environment](../README.md#reproduce-the-paper-fig
 python plot.py --case all --quick-start
 ```
 
-The command reads `paper/data/` and writes 64 PDFs to `figures/paper/`. It includes the 32 FPGA panels, 24 ns-3 panels, and eight FPGA and ns-3 comparisons. Use `python plot.py --list` to see the available cases, or `python plot.py --case motivation-2 --quick-start` to draw just the nine Scenario 2 FPGA panels.
+The command reads `paper/data/` and writes 64 PDFs to `figures/`. It includes the 32 FPGA panels, 24 ns-3 panels, and eight FPGA and ns-3 comparisons. Use `python plot.py --list` to see the available cases, or `python plot.py --case motivation-2 --quick-start` to draw just the nine Scenario 2 FPGA panels.
 
-To plot one case after rerunning it, use a command such as `python plot.py --case sndlib --reproduce`. This reads `results/` and writes to `figures/`.
+To plot one case after rerunning it, use a command such as `python plot.py --case sndlib --reproduce`. This reads `results/` and writes to `figures/`. The two modes differ only in their data root, and same-named PDFs in `figures/` are overwritten by the latest run.
 
 ## Data layout
 

@@ -31,9 +31,9 @@ python plot.py --list
 python plot.py --case all --quick-start
 ```
 
-Expect 64 PDFs in `figures/paper/`. The command draws 24 ns-3 panels, 32 FPGA panels, and eight panels comparing FPGA and ns-3 measurements.
+Expect 64 PDFs in `figures/`. The command draws 24 ns-3 panels, 32 FPGA panels, and eight panels comparing FPGA and ns-3 measurements.
 
-Compare `figures/paper/fig14a.pdf` with [Figure 14(a)](paper/figures/fig14a.pdf). At 90% MAWI load, the [archived results](paper/data/ns3/mawi-trace/across-load/bm-summary.csv) show **0.97% packet loss for BBM** and **15.44% for DT-Hybrid**. The plot multiplies `drop_rate` by 100.
+Compare `figures/fig14a.pdf` with [Figure 14(a)](paper/figures/fig14a.pdf). At 90% MAWI load, the [archived results](paper/data/ns3/mawi-trace/across-load/bm-summary.csv) show **0.97% packet loss for BBM** and **15.44% for DT-Hybrid**. The plot multiplies `drop_rate` by 100.
 
 ## Detailed Instructions
 
@@ -71,12 +71,12 @@ Pass `--case` once with a single name or `all`. Use `python run.py --list` to li
 
 The [figure index](paper/FIGURES.md) links to each original PDF and plotting script. Figure 2 is a hardware reference only.
 
-[plot.py](plot.py) reads existing summaries and captures without running simulations. Use `--quick-start` for the archived data path or `--reproduce` for local results.
+[plot.py](plot.py) reads existing summaries and captures without running simulations. The mode selects the input directory. Both modes write PDFs directly to `figures/` using the paper's figure numbers. Each run replaces only the panels it generates.
 
-| Mode | Data root | PDF directory |
-| --- | --- | --- |
-| `--quick-start` | `paper/data/` (archived data) | `figures/paper/` |
-| `--reproduce` (default) | `results/` (local results) | `figures/` |
+| Mode | Data root |
+| --- | --- |
+| `--quick-start` | `paper/data/` (archived data) |
+| `--reproduce` (default) | `results/` (local results) |
 
 ### Set up ns-3
 

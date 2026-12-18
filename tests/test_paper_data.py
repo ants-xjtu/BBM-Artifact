@@ -3,6 +3,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import plot
 from scripts.crosscheck.data import load_comparison
@@ -20,6 +21,16 @@ DATA = plot.ROOT / "paper/data"
 
 
 class PaperDataTests(unittest.TestCase):
+    def test_plot_modes_share_output(self):
+        modes = [(["--quick-start"], "paper/data"), (["--reproduce"], "results"), ([], "results")]
+        for flags, source in modes:
+            argv = ["plot.py", "--case", "sndlib", *flags]
+            with self.subTest(flags=flags), patch("sys.argv", argv), patch.object(plot, "publish") as publish:
+                plot.main()
+                publish.assert_called_once_with(
+                    ("sndlib",), (plot.ROOT / source).resolve(), (plot.ROOT / "figures").resolve()
+                )
+
     def test_motivation_directories(self):
         self.assertEqual(tuple(plot.available_cases(plot.PLOT_CASES, DATA)), plot.PLOT_CASES)
         for case in plot.FPGA:

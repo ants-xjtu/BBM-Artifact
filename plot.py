@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plot ns-3, FPGA motivation, and crosscheck panels from results/ or paper/data/."""
+"""Write plots to figures/, replacing PDFs with the same names."""
 
 import argparse
 import csv
@@ -109,14 +109,14 @@ def main():
     add_case_argument(parser, PLOT_CASES)
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--quick-start", action="store_true",
-                        help="Read paper/data/ and write PDFs to figures/paper/.")
+                        help="Read archived data from paper/data/.")
     source.add_argument("--reproduce", dest="quick_start", action="store_false",
-                        help="Read results/ and write PDFs to figures/ (default).")
+                        help="Read local data from results/ (default).")
     parser.set_defaults(quick_start=False)
     args = parser.parse_args()
     cases = selected_cases(parser, args, PLOT_CASES)
     data = (ROOT / ("paper/data" if args.quick_start else "results")).resolve()
-    output = (ROOT / ("figures/paper" if args.quick_start else "figures")).resolve()
+    output = (ROOT / "figures").resolve()
     protected = (data, ROOT / "scripts", ROOT / "paper", ROOT / "ns3", ROOT / "results")
     if output == ROOT or any(output.is_relative_to(path) for path in protected):
         parser.error(f"Refusing to write PDFs to protected directory {output}")
