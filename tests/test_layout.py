@@ -13,6 +13,9 @@ from scripts import layout
 from scripts.cases import BACKBONE, NS3_CASES
 
 
+ARCHIVE = plot.ROOT / "paper/data"
+
+
 class LayoutTests(unittest.TestCase):
     def test_panel_scripts_mirror_result_directories(self):
         with (plot.ROOT / "paper/panels.tsv").open() as stream:
@@ -27,6 +30,24 @@ class LayoutTests(unittest.TestCase):
             with self.subTest(directory=directory):
                 self.assertTrue((plot.ROOT / "results" / directory).is_dir())
                 self.assertTrue(callable(plot.plotter(directory).render))
+
+    def test_archive_mirrors_section_layout(self):
+        for case in plot.FPGA:
+            with self.subTest(case=case):
+                for section in layout.FPGA_SECTIONS:
+                    path = layout.fpga_directory(ARCHIVE, case, section)
+                    self.assertEqual(path, ARCHIVE / layout.fpga_path(section, case))
+                    self.assertTrue(path.is_dir())
+        for workload in NS3_CASES:
+            with self.subTest(workload=workload):
+                evaluation = layout.ns3_directory(ARCHIVE, workload)
+                appendix = layout.ns3_directory(ARCHIVE, workload, layout.THEMIS_SWEEP)
+                self.assertEqual(evaluation, ARCHIVE / layout.NS3_EVALUATION / workload)
+                self.assertEqual(appendix, ARCHIVE / layout.THEMIS_SWEEP / workload)
+                self.assertTrue(evaluation.is_dir())
+                self.assertTrue(appendix.is_dir())
+        self.assertEqual(layout.crosscheck_directory(ARCHIVE), ARCHIVE / layout.CROSSCHECK)
+        self.assertTrue((ARCHIVE / layout.CROSSCHECK / "ns3").is_dir())
 
     def test_section_capture_precedence_and_crosscheck(self):
         with TemporaryDirectory() as tmp:
@@ -61,7 +82,7 @@ class LayoutTests(unittest.TestCase):
                     appendix = run.RESULTS / "appendix/themis-sweep" / workload
                     self.assertEqual(run.processing(workload, 2)[-2:], ["--output-dir", evaluation])
                     evaluation.parent.mkdir(parents=True, exist_ok=True)
-                    evaluation.symlink_to(plot.ROOT / "paper/data/ns3" / workload)
+                    evaluation.symlink_to(ARCHIVE / layout.NS3_EVALUATION / workload)
                     subprocess.run(run.themis_summary(workload), check=True)
                     self.assertEqual(layout.ns3_directory(run.RESULTS, workload), evaluation)
                     self.assertEqual(layout.ns3_directory(run.RESULTS, workload, layout.THEMIS_SWEEP),
@@ -69,10 +90,22 @@ class LayoutTests(unittest.TestCase):
                     tables = list(appendix.rglob("*.csv"))
                     self.assertEqual(len(tables), 9 if workload in BACKBONE else 1)
                     for table in tables:
-                        with (evaluation / table.relative_to(appendix)).open() as src, table.open() as dst:
+                        relative = table.relative_to(appendix)
+                        archived = ARCHIVE / layout.THEMIS_SWEEP / workload / relative
+                        self.assertEqual(table.read_bytes(), archived.read_bytes(), relative)
+                        with (evaluation / relative).open() as src, table.open() as dst:
                             selected = [r for r in csv.DictReader(src) if r["bm"].startswith("themis")]
                             self.assertTrue(selected)
                             self.assertEqual(list(csv.DictReader(dst)), selected)
+
+    def test_shared_fpga_queues(self):
+        for case in ("case-2", "case-3"):
+            with self.subTest(case=case):
+                evaluation = ARCHIVE / layout.FPGA_EVALUATION / case / "bbm/dram_voq_len.csv"
+                supplement = ARCHIVE / layout.FPGA_SUPPLEMENT / case / "bbm/dram_voq_len.csv"
+                self.assertTrue(evaluation.is_file())
+                self.assertTrue(supplement.is_file())
+                self.assertEqual(evaluation.read_bytes(), supplement.read_bytes())
 
     def test_process_only_dispatches_both_summary_steps(self):
         argv = ["run.py", "--case", "all", "--process-only", "--dry-run"]

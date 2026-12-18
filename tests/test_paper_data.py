@@ -35,8 +35,14 @@ class PaperDataTests(unittest.TestCase):
     def test_motivation_directories(self):
         self.assertEqual(tuple(plot.available_cases(plot.PLOT_CASES, DATA)), plot.PLOT_CASES)
         for case in plot.FPGA:
-            self.assertEqual(fpga_directory(DATA, case), DATA / "fpga" / case)
-        self.assertEqual(crosscheck_captures(DATA)["bbm"], DATA / "fpga/motivation-2/bbm")
+            self.assertEqual(
+                fpga_directory(DATA, case),
+                DATA / "motivation" / case.replace("motivation-", "case-"),
+            )
+        self.assertEqual(crosscheck_captures(DATA)["bbm"],
+                         DATA / "evaluation/fpga/case-2/bbm")
+        self.assertEqual(crosscheck_captures(DATA)["dt"],
+                         DATA / "motivation/case-2/dt")
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             for directory in ("fpga-results/motivation_2", "fpga/motivation_2",
@@ -64,17 +70,21 @@ class PaperDataTests(unittest.TestCase):
                 self.assertEqual(read_dropped(source).dropped_bytes.tolist(), [0, 16 * 8192])
 
     def test_migration_drops_and_port_windows(self):
-        self.assertEqual(migration_time_us(DATA / "fpga/motivation-1/dt"), 29)
-        path = DATA / "fpga/motivation-2"
+        self.assertEqual(migration_time_us(DATA / "motivation/case-1/dt"), 29)
+        path = DATA / "motivation/case-2"
         for method, kib in (("dt", 440), ("small_dram", 696), ("large_dram", 0)):
             drops = read_dropped(path / method)
             self.assertEqual(drops.loc[drops.clk == 300 * 400, "dropped_bytes"].item(), kib * 1024)
-        summary = load_port_summary(PORT_UTILIZATION_CONFIG, path / "port-utilization.tsv")
+        summary = load_port_summary(
+            PORT_UTILIZATION_CONFIG,
+            DATA / "appendix/fpga-supplement/case-2/port-utilization.tsv",
+        )
         self.assertAlmostEqual(summary["methods"]["bbm"]["port_means"][0], 99.96438193524818)
         self.assertAlmostEqual(summary["window_average"]["methods"]["bbm"]["port_means"][0], 99.952)
 
     def test_crosscheck_uses_native_occupancy_and_complete_rate_bins(self):
-        traces = load_comparison(crosscheck_captures(DATA), DATA / "crosscheck/ns3",
+        traces = load_comparison(crosscheck_captures(DATA),
+                                 DATA / "appendix/crosscheck/ns3",
                                  ("bbm", "dt"), 300, 5)
         self.assertAlmostEqual(traces["bbm"]["sram", "sw"].time_us.iloc[1], 2.31184)
         rates = traces["bbm"]["read", "sw"]
@@ -83,7 +93,7 @@ class PaperDataTests(unittest.TestCase):
         self.assertEqual(traces["dt"]["read", "sw"].value.iloc[-1], 0)
 
     def test_paper_and_local_hit_rate_formulas(self):
-        path = DATA / "ns3/sndlib"
+        path = DATA / "appendix/themis-sweep/sndlib"
         _, average, worst = sweep._read_backbone(path)
         self.assertAlmostEqual(average[-1], 97.85310057789621)
         self.assertAlmostEqual(worst["themis"][-1], 82.24702916816709)
@@ -91,7 +101,7 @@ class PaperDataTests(unittest.TestCase):
         self.assertAlmostEqual(local["themis"], 0.7841506129597198)
 
     def test_cct_only_requires_a_sweep_method(self):
-        source = DATA / "ns3/leaf-spine-ai/ai-workload-summary.csv"
+        source = DATA / "evaluation/ns3/leaf-spine-ai/ai-workload-summary.csv"
         rows = ai.rows(source, set(dict(ai.METHODS)) | set(themis.METHODS))
         self.assertEqual(rows[32, "themis"]["status"], "CCT_ONLY")
         with TemporaryDirectory() as tmp:

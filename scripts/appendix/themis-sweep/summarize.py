@@ -15,7 +15,7 @@ def extract(source, target):
             raise ValueError(f"{source}: missing bm column")
         target.parent.mkdir(parents=True, exist_ok=True)
         with target.open("w", newline="", encoding="utf-8") as out:
-            writer = csv.DictWriter(out, reader.fieldnames)
+            writer = csv.DictWriter(out, reader.fieldnames, lineterminator="\n")
             writer.writeheader()
             written = 0
             for row in reader:

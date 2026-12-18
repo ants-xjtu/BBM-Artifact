@@ -33,7 +33,7 @@ python plot.py --case all --quick-start
 
 Expect 64 PDFs in `figures/`. The command draws 24 ns-3 panels, 32 FPGA panels, and eight panels comparing FPGA and ns-3 measurements.
 
-Compare `figures/fig14a.pdf` with [Figure 14(a)](paper/figures/fig14a.pdf). At 90% MAWI load, the [archived results](paper/data/ns3/mawi-trace/across-load/bm-summary.csv) show **0.97% packet loss for BBM** and **15.44% for DT-Hybrid**. The plot multiplies `drop_rate` by 100.
+Compare `figures/fig14a.pdf` with [Figure 14(a)](paper/figures/fig14a.pdf). At 90% MAWI load, the [archived results](paper/data/evaluation/ns3/mawi-trace/across-load/bm-summary.csv) show **0.97% packet loss for BBM** and **15.44% for DT-Hybrid**. The plot multiplies `drop_rate` by 100.
 
 ## Detailed Instructions
 
@@ -47,15 +47,15 @@ ns3/results/      Raw records from local simulations
 fpga/             BBM FPGA implementation submodule
 scripts/          Plotting and summary code grouped by paper section
 scripts/common/   Shared plotting helpers, data readers and FPGA converter
-paper/data/       Archived ns-3 and FPGA plotting inputs
+paper/data/       Archived inputs grouped by paper section
 paper/figures/    Original paper PDFs
 paper/panels.tsv  Scenario, plotting script, and filename for each panel
 results/          Local summaries and user-supplied FPGA captures
 figures/          Generated PDFs
 ```
 
-The experiment directories under `scripts/` and `results/` follow the paper sections.
-Each `case-N` stands for one of `case-1` through `case-4`.
+The experiment directories under `scripts/`, `paper/data/`, and `results/` follow
+the paper sections. Each `case-N` stands for one of `case-1` through `case-4`.
 
 ```text
 motivation/case-N/
@@ -67,6 +67,11 @@ appendix/
   themis-sweep/
   fpga-supplement/case-N/
 ```
+
+`paper/data/` and `results/` use the same data layout. Archived FPGA inputs are
+split by their role so each paper section has an independent source directory.
+The full ns-3 summaries live under `evaluation/ns3/`, while the Themis-only
+copies used by Figures 26–30 live under `appendix/themis-sweep/`.
 
 One FPGA case selection, such as `--case motivation-2`, draws the motivation,
 evaluation and supplementary panels for that case. Each ns-3 workload selection

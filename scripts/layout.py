@@ -27,7 +27,7 @@ def fpga_directory(data, case, section=MOTIVATION):
     candidates = (
         data / fpga_path(section, case),
         data / fpga_path(MOTIVATION, case),
-        data / "fpga" / case,  # Archived paper inputs.
+        data / "fpga" / case,  # Combined captures from older checkouts.
         data / "fpga" / FPGA[case],
         data / "fpga" / native,
         data / "fpga-results" / native,
@@ -37,10 +37,10 @@ def fpga_directory(data, case, section=MOTIVATION):
 
 def crosscheck_directory(data):
     local = data / CROSSCHECK
-    archived = data / "crosscheck"
+    legacy = data / "crosscheck"
     # Empty tracked placeholders should not hide measurements from an earlier checkout.
-    if archived.is_dir() and not any((local / "ns3").glob("*.csv")) and not has_capture(local / "fpga"):
-        return archived
+    if legacy.is_dir() and not any((local / "ns3").glob("*.csv")) and not has_capture(local / "fpga"):
+        return legacy
     return local
 
 
@@ -56,7 +56,7 @@ def crosscheck_captures(data):
 
 
 def ns3_directory(data, workload, section=NS3_EVALUATION):
-    """Archived workloads share their evaluation and Themis summary tables."""
+    """Prefer section-specific tables and support older combined workload summaries."""
     candidates = (data / section / workload, data / NS3_EVALUATION / workload, data / "ns3" / workload)
     summary = "ai-workload-summary.csv" if workload == "leaf-spine-ai" else "across-load/bm-summary.csv"
     return next((path for path in candidates if (path / summary).is_file()), candidates[0])
