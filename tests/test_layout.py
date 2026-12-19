@@ -15,7 +15,7 @@ import plot
 import run
 from scripts import layout
 from scripts.cases import BACKBONE, FPGA, NS3_CASES
-from scripts.evaluation.ablation.summarize import METHODS as ABLATION_METHODS
+from scripts.evaluation.ablation import METHODS as ABLATION_METHODS
 from scripts.evaluation.ns3 import backbone, themis
 from scripts.execution.planner import workload_task
 
@@ -236,24 +236,23 @@ class LayoutTests(unittest.TestCase):
                 for workload in BACKBONE
             ])
 
-    def test_ablation_filters_the_main_csv_without_requiring_a_full_grid(self):
+    def test_ablation_copies_the_complete_main_csv_verbatim(self):
         with TemporaryDirectory() as tmp, patch.object(run, "RESULTS", Path(tmp)):
             task = workload_task("ns3-main", "sndlib")
             main = run.RESULTS / layout.NS3_EVALUATION / task.scenario
             ablation = run.RESULTS / layout.ABLATION / task.scenario
-            real = run.execute
+            contents = b'bm,load_percent\r\ndt,20\r\n"occamy",20\r\n'
 
             def native(command, dry_run):
-                if command[1].name == "summarize.py":
-                    self.assertEqual(command[2:], [main, "--output-dir", ablation])
-                    return real(command, dry_run)
                 self.assertEqual(command[-1], main)
                 main.mkdir(parents=True)
-                (main / "bm-summary.csv").write_text("bm,load_percent\ndt,20\noccamy,20\n")
+                (main / "bm-summary.csv").write_bytes(contents)
 
             with patch.object(run, "execute", native):
                 run.summarize(task, SimpleNamespace(dry_run=False, jobs=2))
-            self.assertEqual((ablation / "bm-summary.csv").read_text(), "bm,load_percent\ndt,20\n")
+            copy = ablation / "bm-summary.csv"
+            self.assertEqual(copy.read_bytes(), contents)
+            self.assertFalse(copy.samefile(main / copy.name))
 
     def test_failed_native_command_stops_before_ablation(self):
         task = workload_task("ns3-main", "sndlib")
@@ -280,16 +279,12 @@ class LayoutTests(unittest.TestCase):
         commands = [args[0] for args, kwargs in execute.call_args_list]
         self.assertTrue(all(args[1] for args, kwargs in execute.call_args_list))
         self.assertEqual([cmd[1].name for cmd in commands], [
-            "process_backbone_summary_data.py", "summarize.py",
-            "process_backbone_summary_data.py", "summarize.py",
+            "process_backbone_summary_data.py", "process_backbone_summary_data.py",
             "summarize_leaf_spine_ai_workload.py",
             "process_backbone_summary_data.py", "process_backbone_summary_data.py",
             "summarize_leaf_spine_ai_workload.py", "summarize_motivation.py",
         ])
-        for native, extract in ((commands[0], commands[1]), (commands[2], commands[3])):
-            self.assertEqual(extract[1], run.ROOT / "scripts" / layout.ABLATION / "summarize.py")
-            self.assertEqual(extract[2], native[-1])
-        for native, workload in zip(commands[5:7], BACKBONE):
+        for native, workload in zip(commands[3:5], BACKBONE):
             self.assertEqual(native[native.index("--bm") + 1:-2], list(themis.METHODS))
             self.assertEqual(native[-1].name, workload)
         self.assertEqual(commands[-1][1:], [

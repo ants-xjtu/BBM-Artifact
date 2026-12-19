@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 
 from scripts.common import plotting as myplot
 from scripts.evaluation.ns3 import backbone
-from .summarize import METHODS
+from . import METHODS
 
 
 def render(data: Path, output: Path, workload: str) -> None:

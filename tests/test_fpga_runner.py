@@ -80,12 +80,15 @@ class RunnerTests(unittest.TestCase):
             for command in ("make all", "git checkout", ".build-"):
                 self.assertNotIn(command, plan)
             plan = self.cli("--case", "all", "--process-only", "-j", "2", "--dry-run")
-            self.assertEqual(plan.count("+ "), 9)
-            self.assertEqual(plan.count("evaluation/ablation/summarize.py"), 2)
+            self.assertEqual(plan.count("+ "), 7)
+            self.assertNotIn("evaluation/ablation/summarize.py", plan)
+            for scene in ("mawi-trace", "sndlib"):
+                self.assertIn(f"Copy {run.RESULTS}/evaluation/ns3/{scene}/bm-summary.csv -> "
+                              f"{run.RESULTS}/evaluation/ablation/{scene}/bm-summary.csv", plan)
             self.assertNotIn("appendix/themis-sweep/summarize.py", plan)
             self.assertNotIn(".stage-", plan)
             self.assertEqual(plan.count("--summary-only"), 4)
-            for section in ("evaluation/ns3", "appendix/themis-sweep", "evaluation/ablation"):
+            for section in ("evaluation/ns3", "appendix/themis-sweep"):
                 for scene in ("mawi-trace", "sndlib"):
                     self.assertIn(f"--output-dir {run.RESULTS}/{section}/{scene}", plan)
             for section in ("evaluation/ns3", "appendix/themis-sweep"):

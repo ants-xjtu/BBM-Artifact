@@ -8,6 +8,7 @@ import fcntl
 from itertools import groupby
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from threading import Event
@@ -37,8 +38,12 @@ def summarize(task, args):
         output = RESULTS / section / scene
     execute(ns3.summary_command(ROOT / "ns3", task, args.jobs, output), args.dry_run)
     if task.group == "ns3-main" and scene in BACKBONE:
-        execute([sys.executable, ROOT / "scripts" / ABLATION / "summarize.py", output,
-                 "--output-dir", RESULTS / ABLATION / scene], args.dry_run)
+        source = output / "bm-summary.csv"
+        target = RESULTS / ABLATION / scene / source.name
+        print(f"  Copy {source} -> {target}", flush=True)
+        if not args.dry_run:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
 
 
 def arguments():

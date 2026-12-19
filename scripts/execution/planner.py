@@ -5,7 +5,7 @@ from itertools import product
 
 from scripts.appendix.crosscheck.config import CROSSCHECK_METHODS
 from scripts.cases import BACKBONE, FPGA, NS3_CASES, ns3_groups
-from scripts.evaluation.ablation.summarize import METHODS as ABLATION
+from scripts.evaluation.ablation import METHODS as ABLATION
 from scripts.evaluation.ns3 import ai, backbone, themis
 from scripts.fpga.runner import VARIANTS
 

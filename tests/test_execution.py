@@ -263,11 +263,9 @@ class ExecutionTests(unittest.TestCase):
             args = argparse.Namespace(dry_run=False, jobs=2)
             scene = "sndlib"
             main, sweep = build_plan(scene, (scene,))
-            real = run.execute
 
             def native(command, dry_run):
-                if command[1].name != "process_backbone_summary_data.py":
-                    return real(command, dry_run)
+                self.assertEqual(command[1].name, "process_backbone_summary_data.py")
                 methods = command[command.index("--bm") + 1:-2]
                 source = run.ROOT / "paper/data" / NS3_EVALUATION / scene
                 table = Path("across-load/bm-summary.csv")
@@ -297,11 +295,7 @@ class ExecutionTests(unittest.TestCase):
                 output = run.RESULTS / NS3_EVALUATION / scene / "bm-summary.csv"
                 ablation = run.RESULTS / ABLATION / scene / "bm-summary.csv"
                 self.assertEqual(len(output.read_text().splitlines()), 57)
-                self.assertEqual(len(ablation.read_text().splitlines()), 33)
-                expected = run.ROOT / "paper/data" / ABLATION / scene / "bm-summary.csv"
-                with expected.open() as src, ablation.open() as actual:
-                    self.assertEqual(list(csv.DictReader(actual)),
-                                     [dict(r, worst_port_sram_hit_rate="0.25") for r in csv.DictReader(src)])
+                self.assertEqual(ablation.read_bytes(), output.read_bytes())
                 self.assertEqual(len(saved.splitlines()), 105)
                 self.assertCountEqual((run.RESULTS / "evaluation").rglob("*.csv"), [output, ablation])
                 self.assertFalse((output.parent / "by-load").exists())
