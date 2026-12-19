@@ -7,6 +7,7 @@ __pycache__/
 /results/**
 !/results/**/
 !/results/**/.gitkeep
+/.results-archive/
 /bitstreams/**/*.bit
 /bitstreams/**/*.ltx
 /bitstreams/**/.build-*/
