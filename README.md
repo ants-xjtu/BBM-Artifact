@@ -169,7 +169,7 @@ python plot.py --case mawi-trace --reproduce
 Each backbone workload produces 216 records (27 policies × 8 loads) in the native
 summary at `results/evaluation/ns3/<workload>/across-load/bm-summary.csv`.
 From this summary, `run.py` extracts 32 records (4 policies × 8 loads) into
-`results/evaluation/ablation/<workload>/across-load/bm-summary.csv` without
+`results/evaluation/ablation/<workload>/bm-summary.csv` without
 running extra simulations. The [ablation plotter](scripts/evaluation/ablation/plot.py)
 writes [Figure 17(a)](figures/evaluation/ablation/reference-fig17a.pdf) for MAWI
 and [Figure 17(b)](figures/evaluation/ablation/reference-fig17b.pdf) for SNDlib

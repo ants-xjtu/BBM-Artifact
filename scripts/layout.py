@@ -70,5 +70,7 @@ def crosscheck_captures(data):
 def ns3_directory(data, workload, section=NS3_EVALUATION):
     """Prefer section-specific tables and support older combined workload summaries."""
     candidates = (data / section / workload, data / NS3_EVALUATION / workload, data / "ns3" / workload)
+    if section == ABLATION and (candidates[0] / "bm-summary.csv").is_file():
+        return candidates[0]
     summary = "ai-workload-summary.csv" if workload == "leaf-spine-ai" else "across-load/bm-summary.csv"
     return next((path for path in candidates if (path / summary).is_file()), candidates[0])

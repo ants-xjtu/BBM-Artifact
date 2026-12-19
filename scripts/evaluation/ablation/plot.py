@@ -11,7 +11,10 @@ from .summarize import METHODS
 
 def render(data: Path, output: Path, workload: str) -> None:
     path = output / f"ablation-{backbone.workload_slug(workload)}-packet-loss.pdf"
-    loss = backbone.load_loss(data, METHODS)
+    table = data / "bm-summary.csv"
+    if not table.is_file():
+        table = data / "across-load/bm-summary.csv"
+    loss = backbone.loss_curves(table, METHODS)
     styles = myplot.comparison_line_styles(METHODS, skip_first_color=False)
     plot = myplot.LinePointPlot()
     try:

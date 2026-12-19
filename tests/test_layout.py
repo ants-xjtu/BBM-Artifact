@@ -167,22 +167,23 @@ class LayoutTests(unittest.TestCase):
                             self.assertEqual(list(csv.DictReader(dst)), selected)
 
     def test_ablation_summaries_select_four_methods_from_each_backbone(self):
-        table = Path("across-load/bm-summary.csv")
+        combined = Path("across-load/bm-summary.csv")
         methods = {"bbm", "bbm-bandwidth-agnostic", "dt-spill", "dt"}
         with TemporaryDirectory() as tmp, patch.object(run, "RESULTS", Path(tmp)):
             for workload in BACKBONE:
                 with self.subTest(workload=workload):
                     source = run.RESULTS / layout.NS3_EVALUATION / workload
                     target = run.RESULTS / "evaluation/ablation" / workload
-                    archived = ARCHIVE / "evaluation/ablation" / workload / table
-                    (source / table).parent.mkdir(parents=True)
-                    copyfile(ARCHIVE / layout.NS3_EVALUATION / workload / table, source / table)
+                    archived = ARCHIVE / "evaluation/ablation" / workload / "bm-summary.csv"
+                    (source / combined).parent.mkdir(parents=True)
+                    copyfile(ARCHIVE / layout.NS3_EVALUATION / workload / combined, source / combined)
                     # Previous runs stored the ablation rows only in the combined table.
                     self.assertEqual(layout.ns3_directory(run.RESULTS, workload, layout.ABLATION), source)
                     subprocess.run(run.ablation_summary(workload), check=True)
                     self.assertEqual(layout.ns3_directory(run.RESULTS, workload, layout.ABLATION), target)
-                    self.assertEqual((target / table).read_bytes(), archived.read_bytes())
-                    with (source / table).open() as src, (target / table).open() as dst:
+                    self.assertFalse((target / "across-load").exists())
+                    self.assertEqual((target / "bm-summary.csv").read_bytes(), archived.read_bytes())
+                    with (source / combined).open() as src, (target / "bm-summary.csv").open() as dst:
                         rows = list(csv.DictReader(dst))
                         self.assertEqual(rows, [r for r in csv.DictReader(src) if r["bm"] in methods])
                         self.assertEqual(Counter(r["bm"] for r in rows), {bm: 8 for bm in methods})
@@ -201,8 +202,8 @@ class LayoutTests(unittest.TestCase):
 
     def test_missing_ablation_point_preserves_previous_summary(self):
         with TemporaryDirectory() as tmp, patch.object(run, "RESULTS", Path(tmp)):
-            table = Path("sndlib/across-load/bm-summary.csv")
-            source = run.RESULTS / layout.NS3_EVALUATION / table
+            table = Path("sndlib/bm-summary.csv")
+            source = run.RESULTS / layout.NS3_EVALUATION / "sndlib/across-load/bm-summary.csv"
             previous = run.RESULTS / layout.ABLATION / table
             source.parent.mkdir(parents=True)
             previous.parent.mkdir(parents=True)

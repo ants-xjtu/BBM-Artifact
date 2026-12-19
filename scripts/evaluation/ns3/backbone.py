@@ -84,7 +84,11 @@ def read_rows(path: Path, methods, *, hit_methods=()):
 
 def load_loss(data: Path, methods=METHODS) -> dict[str, list[float]]:
     """Load packet-loss curves from one backbone workload directory."""
-    path = Path(data) / "across-load" / "bm-summary.csv"
+    return loss_curves(Path(data) / "across-load/bm-summary.csv", methods)
+
+
+def loss_curves(path: Path, methods) -> dict[str, list[float]]:
+    """Read packet-loss percentages for the selected policies from a CSV file."""
     rows = read_rows(path, methods)
     return {
         bm: [100 * float(rows[bm, load]["drop_rate"]) for load in LOADS]

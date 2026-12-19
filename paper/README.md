@@ -77,7 +77,7 @@ the extracted files.
 │   │       ├── dram_*_throughput.csv
 │   │       └── dram_voq_len.csv       # scenarios 2 and 3
 │   ├── ablation/
-│   │   └── {mawi-trace,sndlib}/across-load/bm-summary.csv
+│   │   └── {mawi-trace,sndlib}/bm-summary.csv
 │   └── ns3/
 │       ├── sndlib/{across-load,by-load}/
 │       ├── mawi-trace/{across-load,by-load}/
@@ -99,7 +99,7 @@ in `appendix/fpga-supplement/scenario-N/bbm/` and copies `dram_voq_len.csv` into
 the evaluation directories for scenarios 2 and 3, where Figures 11 and 12 also use it.
 
 For Section 6.3, [run.py](../run.py) extracts four policies from each backbone
-summary into `evaluation/ablation/<workload>/across-load/bm-summary.csv`.
+summary into `evaluation/ablation/<workload>/bm-summary.csv`.
 Each table has 32 rows covering `dt`, `dt-spill`, `bbm-bandwidth-agnostic`
 and `bbm` at eight loads. The [ablation plotter](../scripts/evaluation/ablation/plot.py)
 uses these rows for Figure 17(a) on MAWI and Figure 17(b) on SNDlib. Both
