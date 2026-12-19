@@ -39,7 +39,7 @@ def raw_directory(ns3, scene, method, point):
     return base / ai.TOPOLOGY / ai.scenario_name(point) / method
 
 
-def simulation(ns3, task, jobs):
+def simulation(ns3, task, jobs, matrix_id=None):
     """Use the pinned runners' default grids except when resuming a subset."""
     scene = task.scenario
     methods = " ".join(task.methods)
@@ -63,7 +63,13 @@ def simulation(ns3, task, jobs):
     else:
         common.extend(["--baseline-bm", methods])
     if scene == "sndlib":
-        cmd = ["./run-star-sim-backbone-traffic-matrix.sh", *common]
+        # Omitting the start XML would select a random 720-hour BRAIN window.
+        example = ns3 / "examples/hybrid-buffer"
+        matrix = example / "sndlib/directed-brain-1hour-over-375day/demandMatrix_1min_20120901-0000_brain.xml"
+        cmd = ["./run-star-sim-backbone-traffic-matrix.sh", *common, "--epoch-xml", matrix,
+               "--matrix-prepare-parallel", jobs]
+        if matrix_id:
+            cmd.extend(["--matrix-base", example / "star-sim-backbone-tests/traffic-matrix" / matrix_id])
         if task.points != backbone.LOADS:
             cmd.extend(["--loads", points])
         return cmd
@@ -188,11 +194,14 @@ def simulate(ns3, task, args, planned, *, stop=None):
         pending.add((method, point))
     required = len(task.methods) * len(task.points)
     print(f"  required={required} reused={required - len(pending)} pending={len(pending)}", flush=True)
+    matrix = None
+    if pending and scene == "sndlib":
+        matrix = "<input-id>" if args.dry_run else state.sndlib_matrix_id(ns3)
     dispatched = 0
     for batch in batches(task, pending):
         if stop is not None and stop.is_set():
             return dispatched
-        command = simulation(ns3, batch, args.jobs)
+        command = simulation(ns3, batch, args.jobs, matrix)
         if args.dry_run:
             execute(ns3, command, True)
         else:

@@ -33,7 +33,7 @@ Each `quick-start-fig*.pdf` sits beside its `reference-fig*.pdf` original.
 ## Rerun the experiments
 
 Keep the [Python environment](#setup) active. A full run needs SSH access to the [submodules](.gitmodules),
-Vivado and one Alveo U50. The ns-3 submodule includes the prepared traffic inputs.
+MAWI and SNDlib traffic data, Vivado and one Alveo U50.
 
 ### 1. Build ns-3
 
@@ -48,19 +48,22 @@ git submodule update --init --recursive -- ns3
 )
 ```
 
-The main evaluation, ablation and Themis sweep share the same backbone inputs at
-eight loads from 20% to 90%. Both ns-3 runners read their inputs directly from
-`ns3/examples/hybrid-buffer/star-sim-backbone-tests/`.
+### 2. Copy the traffic data
 
-- **MAWI** uses 128 per-port CSVs per load in `traces/` for a 400 µs window.
-- **SNDlib** uses one `matrices/brain-201209/50G-<load>%/matrix.txt` per load.
-  Each matrix combines 720 hourly BRAIN demand matrices from September 2012 into
-  one 400 µs epoch on 128 ports at 50 Gbps using the `group_weighted` mapping.
+Git excludes both datasets. Replace `/path/to` with the location of each dataset.
 
-To rerun either workload without an FPGA, use `python run.py --case mawi-trace`
-or `python run.py --case sndlib`. Neither command needs raw packet captures or XML files.
+- **MAWI** needs eight load directories (`20%`, `30%`, …, `90%`), each with `trace-00.csv` through `trace-127.csv`.
+- **SNDlib** needs 720 hourly BRAIN matrices from `demandMatrix_1min_20120901-0000_brain.xml` through `demandMatrix_1min_20120930-2300_brain.xml`.
 
-### 2. Set up the FPGA
+```bash
+hb=ns3/examples/hybrid-buffer
+traces="$hb/star-sim-backbone-tests/traces/50G-400us-400us"
+mkdir -p "$traces" "$hb/sndlib"
+cp -rL /path/to/prefix-ecmp-8way-timeslice-400us "$traces/"
+cp -rL /path/to/directed-brain-1hour-over-375day "$hb/sndlib/"
+```
+
+### 3. Set up the FPGA
 
 Load Vivado with XCU50 support. Connect one Alveo U50 to the hardware server at `localhost:3121`.
 Skip the FPGA submodule if your bundle includes both `bitstreams/runtime/` and prebuilt bitstreams.
@@ -71,7 +74,7 @@ git submodule update --init --recursive -- fpga
 command -v vivado && command -v tclsh
 ```
 
-### 3. Run all experiments
+### 4. Run all experiments
 
 `run.py` runs ns-3 and FPGA experiments in parallel. **Each FPGA experiment replaces
 the design currently on the board.** Preview the plan with `python run.py --case all --dry-run`.
@@ -90,7 +93,7 @@ python build_bitstreams.py &&
 python run.py --case all --fpga-images rebuild
 ```
 
-### 4. Plot and verify the results
+### 5. Plot and verify the results
 
 After `run.py` succeeds, use `python plot.py --case all --reproduce` to plot the data in `results/`.
 

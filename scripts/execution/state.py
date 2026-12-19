@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from functools import lru_cache
 import hashlib
 import json
@@ -42,6 +43,22 @@ def _hash(path):
     return _digest(path, info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_ino)
 
 
+@lru_cache(maxsize=4)
+def _epochs(root):
+    start = datetime(2012, 9, 1)
+    return tuple(root / f"demandMatrix_1min_{start + timedelta(hours=i):%Y%m%d-%H%M}_brain.xml"
+                 for i in range(720))
+
+
+def sndlib_matrix_id(ns3: Path) -> str:
+    """Scope the native matrix cache to its converter and September XML contents."""
+    example = ns3 / "examples/hybrid-buffer"
+    epochs = _epochs(example / "sndlib/directed-brain-1hour-over-375day")
+    return _sha([_hash(ns3 / PROGRAMS["sndlib"][0]),
+                 _hash(example / "tools/convert-sndlib-xml-to-backbone-matrix.py"),
+                 *(_hash(path) for path in epochs)])[:24]
+
+
 def _inputs(ns3, kind, point):
     runner, scenario, program, topology = PROGRAMS[kind]
     example = ns3 / "examples/hybrid-buffer"
@@ -65,20 +82,42 @@ def _inputs(ns3, kind, point):
         yield example / "tools/run_pcap_trace_pipeline.py"
         traces = example / BACKBONE / "traces/50G-400us-400us/prefix-ecmp-8way-timeslice-400us"
         yield from sorted((traces / f"{point}%").glob("trace-*.csv"))
-    elif kind == "sndlib":
-        yield example / BACKBONE / "matrices/brain-201209" / f"50G-{point}%" / "matrix.txt"
 
 
 def _sha(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def _schema1_command(kind, command, runner_hash):
-    """Preserve AI completion digests from before the CLI omitted native defaults."""
-    if (kind == "leaf-spine-ai" and command == [f"./{PROGRAMS[kind][0]}"] and
-            runner_hash == "649fc461ed0312f0852da862469bdae4c28020c0b827f8a28fe2547b39a5d71a"):
-        return command + ("--workloads alltoallv --group-mode leaf-balanced64 --alltoallv-skew 0.8 "
-                          "--num-rounds 1 --bm-profile-labels 0 --enable-tracing 0").split()
+def _schema1_command(ns3, kind, command, runner_hash):
+    """Keep existing completion digests when omitting defaults from the CLI.
+
+    Schema 1 stores only a digest. Expand the known defaults for fingerprinting
+    only, and only for the exact native scripts that supplied those defaults.
+    """
+    pinned = {
+        "mawi-trace": "6b207e2d3f785a33b01d6f17b6a6601ff5f21c4d21786f1a81d5ae21bc486e8d",
+        "sndlib": "89a37bae1ccd643cf4ce4332842f8a6463904ea505761e6f6af8b830f160f0b3",
+        "leaf-spine-ai": "649fc461ed0312f0852da862469bdae4c28020c0b827f8a28fe2547b39a5d71a",
+    }
+    if kind not in pinned or runner_hash != pinned[kind]:
+        return command
+    base = [f"./{PROGRAMS[kind][0]}"]
+    if kind == "leaf-spine-ai" and command == base:
+        return base + ("--workloads alltoallv --group-mode leaf-balanced64 --alltoallv-skew 0.8 "
+                       "--num-rounds 1 --bm-profile-labels 0 --enable-tracing 0").split()
+    shared = ("--enable-baseline --no-summary-data --port-count 128 --flow-start-mode random "
+              "--flow-start-mean-us 20 --enable-tracing 1 --pkt-size 996").split()
+    if kind == "mawi-trace" and command == base:
+        traces = ns3 / "examples/hybrid-buffer" / BACKBONE / "traces"
+        options = ("--skip-generate 1 --destination-key prefix-ecmp --ecmp-width 8 "
+                   "--hash-time-slice-us 400 --segment-us 400 --input-bin-us 400 "
+                   "--link-gbps 50 --num-segments 128").split()
+        return [*base, "--trace-root", str(traces), *options, *shared]
+    if kind == "sndlib" and len(command) == 3 and command[:2] == [*base, "--epoch-xml"]:
+        options = ("--aggregate-epochs --aggregate-epoch-count 720 --epoch-sample-count 1 "
+                   "--epoch-duration-us 400 --matrix-mode group_weighted --group-hash-mode direct "
+                   "--port-rate-gbps 50").split()
+        return [*base, "--kind", "brain", *command[1:], *options, *shared]
     return command
 
 
@@ -90,10 +129,10 @@ def signature(ns3: Path, kind: str, method: str, point: int | None, settings: tu
         environment.extend(("RDMA_INITIAL_RATE", "RDMA_WINDOW_BDPS", "RDMA_DATA_TC",
                             "STOP_TIME_MS", "MEASURE_WINDOW_US", "BM_PROFILES"))
     # Exclude scheduler controls and lists. The method and point are explicit.
-    ignored = {"--parallel", "--max-parallel", "--bms",
+    ignored = {"--parallel", "--max-parallel", "--matrix-prepare-parallel", "--bms",
                "--baseline-bm", "--ablation-bm", "--themis-varients-bm", "--loads",
                "--message-size-mb", "--start-load-percent", "--end-load-percent",
-               "--step-load-percent", "--run-root", "--results-root"}
+               "--step-load-percent", "--matrix-base", "--run-root", "--results-root"}
     command = []
     args = iter(settings)
     for arg in args:
@@ -102,14 +141,17 @@ def signature(ns3: Path, kind: str, method: str, point: int | None, settings: tu
                 next(args, None)
         else:
             command.append(arg)
-    # Each backbone load has its own input files, shared across policies.
+    # A batch shares its binaries and datasets. Only MAWI traces vary by load.
     if input_cache is None:
         input_cache = {}
-    key = (ns3, kind, point if kind in ("mawi-trace", "sndlib") else None)
+    key = (ns3, kind, point if kind == "mawi-trace" else None)
     if key not in input_cache:
-        input_cache[key] = [(str(path.relative_to(ns3)), _hash(path)) for path in _inputs(*key)]
+        files = [(str(path.relative_to(ns3)), _hash(path)) for path in _inputs(*key)]
+        if kind == "sndlib":
+            files.append(("sndlib-matrix", sndlib_matrix_id(ns3)))
+        input_cache[key] = files
     files = input_cache[key]
-    command = _schema1_command(kind, command, files[0][1])
+    command = _schema1_command(ns3, kind, command, files[0][1])
     return _sha([1, kind, method, point, command, {k: os.getenv(k) for k in environment}, files])
 
 
