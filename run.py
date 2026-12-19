@@ -1,143 +1,216 @@
 #!/usr/bin/env python3
-"""Run or reprocess experiments. --case all runs ns-3 first, then all FPGA
-scenarios. Live FPGA experiments reprogram the board."""
+"""Run serial experiment groups. Live FPGA tasks reprogram the board."""
 
 import argparse
+import csv
+from contextlib import contextmanager, nullcontext
+import fcntl
+from itertools import groupby
+import os
 from pathlib import Path
-import shlex
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
-from scripts.cases import FPGA, NS3_CASES, add_case_argument, selected_cases
-from scripts.layout import ABLATION, NS3_EVALUATION, THEMIS_SWEEP
+from scripts.cases import BACKBONE, FPGA, add_case_argument, selected_cases
+from scripts.evaluation.ns3 import ai, backbone, themis
+from scripts.execution import ns3
+from scripts.execution.planner import MOTIVATION, build_plan
+from scripts.fpga import runner
+from scripts.layout import ABLATION, CROSSCHECK, NS3_EVALUATION, THEMIS_SWEEP
 
 ROOT = Path(__file__).resolve().parent
-RUN_CASES = (*NS3_CASES, *FPGA)
-NS3 = ROOT / "ns3"
-TOOLS = NS3 / "examples/hybrid-buffer/tools"
-RAW = NS3 / "results"
 RESULTS = ROOT / "results"
-BACKBONE = RAW / "star-sim-backbone"
-SNDLIB = BACKBONE / "sndlib-traffic-matrix"
-MAWI = BACKBONE / "mawi-trace"
-AI = RAW / "leaf-spine-ai-workload"
-TOPOLOGY = "8x16x8-400g"
-EXAMPLE = NS3 / "examples/hybrid-buffer"
-STAR = EXAMPLE / "star-sim-backbone-tests"
-MATRIX = (EXAMPLE / "sndlib/directed-brain-1hour-over-375day"
-          / "demandMatrix_1min_20120901-0000_brain.xml")
-BACKBONE_CASES = {
-    "sndlib": SNDLIB / "brain/20120901-0000-group_weighted-grouped-50G-ports-128-epoch-sum-720-epoch-400us",
-    "mawi-trace": MAWI / "50G-400us-400us-timeslice-400us/prefix-ecmp-8way",
-}
-THEMIS = ["themis", *(f"themis-sbm-o{o}-i{i}" for o in (2, 4, 8, 16)
-                      for i in ("0p125", "0p25", "0p5", "1"))]
-METHODS = ["bbm", "dt", "occamy", "pushout", *THEMIS]
-LOADS = range(20, 100, 10)
-SIZES = (32, 64, 128, 256)
 
 
-def simulation(scene, jobs):
-    if scene == "leaf-spine-ai":
-        return [f"./run-leaf-spine-ai-workload-{TOPOLOGY}.sh", "--workloads", "alltoallv",
-                "--group-mode", "leaf-balanced64", "--message-size-mb", " ".join(map(str, SIZES)),
-                "--alltoallv-skew", "0.8", "--bms", " ".join(METHODS),
-                "--enable-tracing", "0", "--max-parallel", jobs]
-
-    # Both runners can otherwise repeat the data stage and generate their own plots.
-    common = ["--enable-baseline", "--enable-ablation", "--enable-themis-varients",
-              "--no-summary-data", "--parallel", jobs, "--port-count", "128",
-              "--flow-start-mode", "random", "--flow-start-mean-us", "20",
-              "--enable-tracing", "1", "--pkt-size", "996"]
-    if scene == "sndlib":
-        return ["./run-star-sim-backbone-traffic-matrix.sh", "--run-root", SNDLIB,
-                "--kind", "brain", "--epoch-xml", MATRIX, "--aggregate-epochs",
-                "--aggregate-epoch-count", "720", "--epoch-sample-count", "1",
-                "--epoch-duration-us", "400",
-                "--matrix-mode", "group_weighted", "--group-hash-mode", "direct",
-                "--port-rate-gbps", "50", "--loads", " ".join(map(str, LOADS)), *common]
-    return ["./run-star-sim-backbone-pcap-trace.sh", "--run-root", MAWI,
-            "--trace-root", STAR / "traces", "--skip-generate", "1",
-            "--destination-key", "prefix-ecmp", "--ecmp-width", "8",
-            "--hash-time-slice-us", "400", "--segment-us", "400",
-            "--input-bin-us", "400", "--link-gbps", "50", "--num-segments", "128",
-            "--start-load-percent", "20", "--end-load-percent", "90",
-            "--step-load-percent", "10", *common]
-
-
-def processing(scene, jobs):
-    output = RESULTS / NS3_EVALUATION / scene
-    if scene in BACKBONE_CASES:
+def processing(scene, jobs, *, methods=(), source=None, output=None):
+    tools = ROOT / "ns3/examples/hybrid-buffer/tools"
+    source = source or ns3.raw_root(ROOT / "ns3", scene)
+    output = output or RESULTS / NS3_EVALUATION / scene
+    if scene in BACKBONE:
         flags = (["--segment-us", "400", "--input-bin-us", "400", "--link-gbps", "50",
                   "--port-count", "128", "--test-name", "star-sim-backbone-trace"]
                  if scene == "mawi-trace" else [])
         tool = "process_backbone_summary_data.py"
-        args = ["--results-root", BACKBONE_CASES[scene] / "data/runs", "--parallel", jobs, *flags]
+        args = ["--results-root", source, "--parallel", jobs, *flags]
+        if methods:
+            args.extend(["--bm", *methods])
     elif scene == "leaf-spine-ai":
         tool = "summarize_leaf_spine_ai_workload.py"
-        args = [AI, "--topology-regex", f"^{TOPOLOGY}$", "--workers", jobs,
+        args = [source, "--topology-regex", f"^{ai.TOPOLOGY}$", "--workers", jobs,
                 "--scenario-regex", "^alltoallv-leaf-balanced64-skew08-msg(32|64|128|256)mb$"]
     else:
         raise ValueError(f"unsupported ns-3 case: {scene}")
-    return [sys.executable, TOOLS / tool, *args, "--output-dir", output]
+    return [sys.executable, tools / tool, *args, "--output-dir", output]
 
 
-def ablation_summary(scene):
+def ablation_summary(scene, source=None, output=None):
     return [sys.executable, ROOT / "scripts" / ABLATION / "summarize.py",
-            RESULTS / NS3_EVALUATION / scene, "--output-dir", RESULTS / ABLATION / scene]
+            source or RESULTS / NS3_EVALUATION / scene, "--output-dir", output or RESULTS / ABLATION / scene]
 
 
-def themis_summary(scene):
+def themis_summary(scene, source=None):
     return [sys.executable, ROOT / "scripts" / THEMIS_SWEEP / "summarize.py",
-            RESULTS / NS3_EVALUATION / scene, "--output-dir", RESULTS / THEMIS_SWEEP / scene]
+            source or RESULTS / NS3_EVALUATION / scene, "--output-dir", RESULTS / THEMIS_SWEEP / scene]
 
 
 def execute(command, dry_run):
-    args = list(map(str, command))
-    print("+", shlex.join(args), flush=True)
-    if not dry_run:
-        subprocess.run(args, cwd=NS3, check=True)
+    ns3.execute(ROOT / "ns3", command, dry_run)
+
+
+def publish_evaluation(stage):
+    """Preflight destinations before replacing any of the staged CSVs."""
+    outputs = {}
+    for table in (stage / "evaluation").rglob("*.csv"):
+        target = RESULTS / table.relative_to(stage)
+        if target.parent.resolve() != RESULTS.resolve() / target.parent.relative_to(RESULTS):
+            raise ValueError(f"Refusing to write through a linked directory: {target.parent}")
+        if target.exists() and not target.is_file():
+            raise ValueError(f"Expected a summary file at {target}")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        outputs[table] = target
+    for table, target in outputs.items():
+        table.replace(target)
+
+
+def summarize(task, args):
+    """Stage only the selected view, including previously completed points."""
+    scene = task.scenario
+    raw = ns3.raw_root(ROOT / "ns3", scene)
+    if scene == MOTIVATION:
+        execute([sys.executable, ROOT / "scripts" / CROSSCHECK / "summarize.py", raw,
+                 "--output-dir", RESULTS / CROSSCHECK / "ns3"], args.dry_run)
+        return
+
+    sweep = task.group == "themis-sweep"
+    if not args.dry_run:
+        RESULTS.mkdir(exist_ok=True)
+    workspace = (nullcontext(RESULTS / ".stage-<id>") if args.dry_run
+                 else TemporaryDirectory(prefix=".stage-", dir=RESULTS))
+    with workspace as tmp:
+        stage = Path(tmp)
+        source = raw
+        if scene == "leaf-spine-ai":
+            # The native AI reader has no BM filter. Exclude unrelated or partial runs.
+            source = stage / "inputs"
+            if not args.dry_run:
+                for method, point in task.grid():
+                    directory = ns3.raw_directory(ROOT / "ns3", scene, method, point)
+                    if not directory.is_dir():
+                        raise FileNotFoundError(f"Missing AI run: {directory}")
+                    link = source / directory.relative_to(raw)
+                    link.parent.mkdir(parents=True, exist_ok=True)
+                    link.symlink_to(directory, target_is_directory=True)
+        tables = stage / NS3_EVALUATION / scene
+        execute(processing(scene, args.jobs, methods=task.methods, source=source, output=tables),
+                args.dry_run)
+        if not args.dry_run:
+            if scene in BACKBONE:
+                hit = (themis.ORIGINAL, backbone.SELECTED_THEMIS) if sweep else ()
+                backbone.read_rows(tables / "across-load/bm-summary.csv", task.methods, hit_methods=hit)
+            else:
+                ai.rows(tables / "ai-workload-summary.csv", task.methods)
+        if sweep:
+            # Never overwrite the main tables with a sweep-only policy set.
+            execute(themis_summary(scene, tables), args.dry_run)
+            return
+        if scene in BACKBONE:
+            execute(ablation_summary(scene, tables, stage / ABLATION / scene), args.dry_run)
+            print(f"  Publish ablation at {RESULTS / ABLATION / scene / 'bm-summary.csv'}", flush=True)
+        print(f"  Publish summaries at {RESULTS / NS3_EVALUATION / scene}", flush=True)
+        if not args.dry_run:
+            publish_evaluation(stage)
+
+
+def arguments():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    add_case_argument(parser)
+    parser.add_argument("--method", help="Run one method in a single FPGA scenario.")
+    parser.add_argument("--platform", choices=("ns3", "fpga"), help="Select one side of crosscheck.")
+    parser.add_argument("--bitstream", choices=("prebuilt", "build"),
+                        help="Use prebuilt FPGA images (default) or build temporary images.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--process-only", action="store_true",
+                      help="Reprocess saved records without simulation, compilation or board access.")
+    mode.add_argument("--force", action="store_true", help="Rerun completed points once per plan.")
+    parser.add_argument("--dry-run", action="store_true", help="Preview the plan without running it.")
+    parser.add_argument("-j", "--jobs", type=int, help="Parallel ns-3 jobs per stage (default: 4).")
+    args = parser.parse_args()
+    scenes = selected_cases(parser, args)
+    if args.platform and args.case != "crosscheck":
+        parser.error("--platform applies only to crosscheck")
+    if args.method is not None and (args.case not in FPGA or args.method not in runner.VARIANTS[args.case]):
+        parser.error("--method requires a valid method for a single FPGA scenario")
+    tasks = build_plan(args.case, scenes, args.method, args.platform)
+    platforms = {task.platform for task in tasks}
+    if args.jobs is not None and "ns3" not in platforms:
+        parser.error("--jobs applies only to ns-3")
+    if args.bitstream and "fpga" not in platforms:
+        parser.error("--bitstream requires an FPGA task")
+    args.jobs = 4 if args.jobs is None else args.jobs
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
+    if "ns3" in platforms and not args.dry_run and not (ROOT / "ns3/examples/hybrid-buffer/tools").is_dir():
+        parser.error("Initialize the simulator with git submodule update --init --recursive -- ns3")
+    return args, tasks
+
+
+@contextmanager
+def exclusive_run():
+    # Native runners share build products, matrix manifests and logs.
+    fd = os.open(ROOT, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("Another experiment is running in this checkout") from None
+        yield
+    finally:
+        os.close(fd)
+
+
+def run_plan(tasks, args):
+    planned = set()
+    pending = 0
+    done = 0
+    mode = args.bitstream or "prebuilt"
+    for group, grouped in groupby(tasks, key=lambda task: task.group):
+        batch = list(grouped)
+        if group == "fpga":
+            # Preflight every requested bitstream before touching the shared board.
+            cases = tuple(dict.fromkeys(task.scenario for task in batch))
+            print(f"[{done + 1}–{done + len(batch)}/{len(tasks)}] fpga", flush=True)
+            runner.run_fpga(ROOT, cases, mode, args.dry_run, process_only=args.process_only,
+                            methods=(args.method,) if args.method else None, force=args.force)
+            done += len(batch)
+            continue
+        for task in batch:
+            done += 1
+            print(f"[{done}/{len(tasks)}] {group}/{task.scenario} ({task.platform})", flush=True)
+            if task.platform == "ns3":
+                if not args.process_only:
+                    pending += ns3.simulate(ROOT / "ns3", task, args, planned)
+                summarize(task, args)
+            elif args.case == "all":
+                runner.publish_crosscheck(ROOT, args.dry_run)
+            else:
+                runner.run_fpga(ROOT, (task.scenario,), mode, args.dry_run,
+                                process_only=args.process_only, methods=task.methods,
+                                force=args.force, crosscheck=True)
+    if planned:
+        action = "to run" if args.dry_run else "run"
+        print(f"ns-3: {len(planned)} unique simulations, {pending} {action}, "
+              f"{len(planned) - pending} reused from previous runs.")
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    add_case_argument(parser, RUN_CASES)
-    parser.add_argument("--bitstream", choices=("prebuilt", "build"),
-                        help="Use prebuilt FPGA images (default) or build temporary images "
-                             "that are discarded after each capture.")
-    parser.add_argument("--process-only", action="store_true",
-                        help="Process saved ns-3 records and FPGA captures without simulation, "
-                             "compilation or board access. Ignores --bitstream.")
-    parser.add_argument("--dry-run", action="store_true", help="Print commands without running them.")
-    parser.add_argument("-j", "--jobs", type=int, help="Concurrent ns-3 jobs per stage (default: 4).")
-    args = parser.parse_args()
-    scenes = selected_cases(parser, args, RUN_CASES)
-    workloads = tuple(scene for scene in scenes if scene in NS3_CASES)
-    scenarios = tuple(scene for scene in scenes if scene in FPGA)
-    if args.jobs is not None and not workloads:
-        parser.error("--jobs applies only to ns-3")
-    if args.bitstream and not scenarios:
-        parser.error("--bitstream requires an FPGA scenario or --case all")
-    jobs = 4 if args.jobs is None else args.jobs
-    if jobs < 1:
-        parser.error("--jobs must be positive")
-    if workloads and not args.dry_run and not TOOLS.is_dir():
-        parser.error("Initialize the simulator with git submodule update --init --recursive -- ns3")
+    args, tasks = arguments()
     try:
-        for scene in workloads:
-            if not args.process_only:
-                execute(simulation(scene, jobs), args.dry_run)
-            execute(processing(scene, jobs), args.dry_run)
-            if scene in BACKBONE_CASES:
-                execute(ablation_summary(scene), args.dry_run)
-            execute(themis_summary(scene), args.dry_run)
-        if scenarios:
-            from scripts.fpga.runner import run_fpga
-
-            run_fpga(ROOT, scenarios, args.bitstream or "prebuilt", args.dry_run,
-                     process_only=args.process_only)
-    except (ImportError, OSError, ValueError, subprocess.CalledProcessError) as exc:
-        parser.exit(1, f"run.py: {exc}\n")
+        with nullcontext() if args.dry_run else exclusive_run():
+            run_plan(tasks, args)
+    except (ImportError, OSError, ValueError, csv.Error, subprocess.CalledProcessError) as exc:
+        print(f"run.py: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
 
 
 if __name__ == "__main__":

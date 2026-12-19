@@ -1,6 +1,7 @@
 """Run each FPGA method serially and publish one complete scenario at a time."""
 
 from contextlib import nullcontext
+from dataclasses import dataclass
 import errno
 import hashlib
 from importlib import import_module
@@ -14,10 +15,18 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory, mkdtemp
 
+from ..appendix.crosscheck.config import CROSSCHECK_CONFIG, CROSSCHECK_METHODS
+from ..layout import CROSSCHECK
 from .build import build_bitstream
 
 VARIANTS = json.loads(Path(__file__).with_name("variants.json").read_text(encoding="utf-8"))
 PAIR = ("hb_switch.bit", "hb_switch.ltx")
+DECODED = ("ila_raw.csv", "port.csv", "voq_len.csv", "voq_state.csv",
+           "sram_buffer_usage.csv", "dram_buffer_usage.csv", "tm_dropped_pkts.csv",
+           "sram_voq_len.csv", "dram_voq_len.csv", "dram_total_throughput.csv",
+           "dram_write_throughput.csv", "dram_read_throughput.csv")
+COMPARISON = ("sram_buffer_usage.csv", "dram_buffer_usage.csv",
+              "dram_read_throughput.csv", "dram_write_throughput.csv")
 RUNTIME = {name: digest for digest, name in
            (line.split() for line in Path(__file__).with_name("runtime.sha256").read_text().splitlines())}
 
@@ -125,56 +134,201 @@ def reuse_capture(raw, destination, probes):
 
 def process_capture(runtime, work, decoded):
     run_script(work, runtime / "post-process.sh", "-o", decoded)
-    check_files(decoded, ("ila_raw.csv", "port.csv", "voq_len.csv", "voq_state.csv",
-                          "sram_buffer_usage.csv", "dram_buffer_usage.csv", "tm_dropped_pkts.csv",
-                          "sram_voq_len.csv", "dram_voq_len.csv", "dram_total_throughput.csv",
-                          "dram_write_throughput.csv", "dram_read_throughput.csv"))
+    check_files(decoded, DECODED)
+
+
+def file_hashes(directory, names):
+    hashes = {}
+    for name in names:
+        with (directory / name).open("rb") as stream:
+            hashes[name] = hashlib.file_digest(stream, "sha256").hexdigest()
+    return hashes
+
+
+def capture_files(output, variant):
+    """Require the expected raw and decoded files, including the optional ILA probe."""
+    template = (output.parent / ".decoder/hbswitch_dbg.tcl").read_text(encoding="utf-8")
+    probes = probe_files(template, variant["trace_debug"])
+    check_files(output / "run", probes)
+    check_files(output, DECODED)
+    files = [*DECODED, *(f"run/{name}" for name in probes)]
+    signatures = {}
+    for name in files:
+        stat = (output / name).stat()
+        signatures[name] = [stat.st_size, stat.st_mtime_ns]
+    return signatures
+
+
+def reusable(root, case, method, previous, mode, runtime):
+    """A published decoder-only legacy run has no proof of firmware identity."""
+    if previous is None:
+        return False
+    output = previous / method
+    variant = VARIANTS[case][method]
+    try:
+        record = json.loads((output / ".capture.json").read_text(encoding="utf-8"))
+        if (record["case"], record["method"], record["variant"]) != (case, method, variant):
+            return False
+        if mode and record["mode"] != mode:
+            return False
+        if record["mode"] == "prebuilt":
+            images = root / "bitstreams" / case / method
+            if any((images / name).exists() for name in PAIR) and record["images"] != file_hashes(images, PAIR):
+                return False
+        if runtime and (runtime / "run.sh").is_file() and record["runtime"] != file_hashes(runtime, RUNTIME):
+            return False
+        return record["files"] == capture_files(output, variant)
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def managed_run(link, history):
+    if link.is_symlink():
+        target = link.resolve()
+        if target.parent != history or not target.name.startswith("run-"):
+            raise ValueError(f"Unexpected FPGA run link: {link} -> {target}")
+        if target.is_dir():
+            return target
+    elif link.exists():
+        raise ValueError(f"Move the existing FPGA capture aside before running: {link}")
+    return None
 
 
 def scenario_paths(root, case, process_only):
-    """Only replace a link managed by this runner, never a manual capture."""
     results = root / "fpga/results"
     current = results / case
     history = results / ".runs" / case
     if history.resolve() != history:
         raise ValueError(f"Refusing to publish through a linked results directory for {case}")
-    if current.is_symlink():
-        target = current.resolve()
-        if target.parent != history or not target.name.startswith("run-"):
-            raise ValueError(f"Unexpected FPGA run link: {current} -> {target}")
-    elif current.exists():
-        raise ValueError(f"Move the existing FPGA capture aside before running: {current}")
-
-    previous = None
-    if process_only:
-        if current.is_dir():
-            previous = current.resolve(strict=True)
-        else:
-            # Older runner versions saved per-method scripts and results/run/.
-            legacy = root / "results/fpga-runs" / case / "current"
-            if not legacy.is_dir():
-                raise FileNotFoundError(f"No saved FPGA run at {current}. Run --case {case} first.")
-            previous = legacy.resolve(strict=True)
-            if previous.parent != legacy.parent or not previous.name.startswith("run-"):
-                raise ValueError(f"Unexpected FPGA run link: {legacy} -> {previous}")
+    published = managed_run(current, history)
+    previous = managed_run(history / ".available", history) or published
+    if process_only and not previous:
+        # Older runner versions saved per-method scripts and results/run/.
+        legacy = root / "results/fpga-runs" / case / "current"
+        previous = managed_run(legacy, legacy.parent)
     return current, history, previous
 
 
-def plan_fpga(root, cases, mode, dry_run, process_only):
-    """Show each method and check all selected prebuilt pairs before board access."""
+def switch_link(link, run):
+    """Atomically update one pointer after validating the whole snapshot."""
+    link.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".publish-", dir=link.parent) as tmp:
+        pending = Path(tmp) / "link"
+        pending.symlink_to(os.path.relpath(run, link.parent), target_is_directory=True)
+        pending.replace(link)
+
+
+def validate_comparison(directory, methods=CROSSCHECK_METHODS):
+    """Use the same window and readers as Figures 24 and 25, without ns-3."""
+    from ..appendix.crosscheck import data
+
+    window = CROSSCHECK_CONFIG["window_us"]
+    for method in methods:
+        for memory in ("sram", "dram"):
+            data.window_occupancy(data.hardware_occupancy(directory / method, memory), window)
+        for op in ("read", "write"):
+            path = directory / method / f"dram_{op}_throughput.csv"
+            data.bin_bandwidth(data.hardware_intervals(path), window, CROSSCHECK_CONFIG["bin_us"])
+
+
+def manual_comparison(root, force=False):
+    """Preserve hand-supplied exports, including links to external datasets."""
+    directory = root / "results" / CROSSCHECK / "fpga"
+    history = root / "fpga/results/.runs/scenario-2"
+    if directory.resolve() == directory:
+        managed_run(directory / ".current", history)
+        for method in CROSSCHECK_METHODS:
+            folder = directory / method
+            if folder.is_symlink() or (folder.exists() and not folder.is_dir()):
+                break
+            if any(not (path.name in COMPARISON and path.is_symlink() and
+                        path.readlink() == Path("../.current") / method / path.name)
+                   for path in folder.glob("*.csv")):
+                break
+        else:
+            return False
+    if force:
+        raise ValueError(f"Move the manual FPGA comparison aside before using --force: {directory}")
+    try:
+        validate_comparison(directory)
+    except (OSError, ValueError, KeyError, AttributeError) as exc:
+        raise ValueError(f"Cannot overwrite incomplete manual FPGA comparison at {directory}: {exc}") from exc
+    print(f"Reusing manual FPGA comparison at {directory}", flush=True)
+    return True
+
+
+def link_comparison(root, run):
+    # Keep the tracked .gitkeep files and swap the pair through one shared pointer.
+    directory = root / "results" / CROSSCHECK / "fpga"
+    validate_comparison(run)
+    for method in CROSSCHECK_METHODS:
+        folder = directory / method
+        folder.mkdir(parents=True, exist_ok=True)
+        for name in COMPARISON:
+            destination = folder / name
+            if not destination.is_symlink():
+                destination.symlink_to(Path("../.current") / method / name)
+    switch_link(directory / ".current", run)
+    print(f"Published FPGA comparison from {run} to {directory}", flush=True)
+
+
+def publish_crosscheck(root, dry_run=False):
+    """Bind a just-completed scenario 2 without recapturing or decoding it."""
+    if dry_run:
+        print("Reuse scenario-2/bbm and scenario-2/dt for the FPGA comparison")
+        return
+    if not manual_comparison(root):
+        current, history, _ = scenario_paths(root, "scenario-2", False)
+        run = managed_run(current, history)
+        if not run:
+            raise FileNotFoundError(f"No complete FPGA scenario at {current}")
+        link_comparison(root, run)
+
+
+@dataclass
+class ScenarioPlan:
+    current: Path
+    history: Path
+    previous: Path | None
+    pending: list[str]
+    cached: list[str]
+
+    @property
+    def complete(self):
+        return len(self.pending) + len(self.cached) == len(VARIANTS[self.current.name])
+
+
+def plan_fpga(root, cases, mode, dry_run, process_only, methods, force, crosscheck):
+    """Preflight all selected methods before programming the first FPGA."""
     source = root / "fpga"
     runtime = source
     if not process_only and not (source / "run.sh").is_file() and (root / "bitstreams/runtime/run.sh").is_file():
         runtime = root / "bitstreams/runtime"
+    plans = {}
     profiles = set()
     for case in cases:
-        current = source / "results" / case
-        legacy = root / "results/fpga-runs" / case / "current"
-        old_layout = process_only and not current.is_dir() and legacy.is_dir()
+        current, history, previous = scenario_paths(root, case, process_only)
+        requested = methods or tuple(VARIANTS[case])
+        legacy = previous is not None and previous.parent != history
+        plan = ScenarioPlan(current, history, previous, [], [])
+        plans[case] = plan
         for method, variant in VARIANTS[case].items():
+            selected = method in requested
+            if not selected or (not process_only and not force):
+                if reusable(root, case, method, previous, mode if selected else None,
+                            None if process_only else runtime):
+                    plan.cached.append(method)
+                    if selected:
+                        print(f"Reusing {case}/{method} from {previous}", flush=True)
+                    continue
+                if not selected:
+                    continue
+            plan.pending.append(method)
             if process_only:
-                raw = legacy / method / "results/run" if old_layout else current / method / "run"
+                raw = (previous or current) / method / ("results/run" if legacy else "run")
                 print(f"{case}/{method} (process-only): {raw}", flush=True)
+                if not dry_run and not raw.is_dir():
+                    raise FileNotFoundError(f"No saved FPGA run at {raw}. Run --case {case} first.")
             else:
                 profiles.add(variant["trace_debug"])
                 images = (source / "results/.build-<id>/fpga" if mode == "build"
@@ -187,70 +341,121 @@ def plan_fpga(root, cases, mode, dry_run, process_only):
                 elif mode == "prebuilt":
                     check_files(images, PAIR)
             if dry_run:
-                stage = source / "results/.runs" / case / "run-<id>"
+                stage = history / "run-<id>"
                 decoder = runtime
                 if runtime != source or (process_only and not (source / "post-process.sh").is_file()
-                                         and (old_layout or current.is_dir())):
+                                         and previous):
                     decoder = stage / ".decoder"
                 print(f"  bash {decoder / 'post-process.sh'} -o {stage / method}")
         if dry_run:
-            print(f"  Publish validated results at {current}")
-    return profiles
+            destination = current if plan.complete else history / ".available"
+            if crosscheck:
+                destination = root / "results" / CROSSCHECK / "fpga"
+            print(f"  Publish validated results at {destination}")
+    return plans, profiles
 
 
-def run_fpga(root, cases, mode, dry_run=False, *, process_only=False):
-    """Run native FPGA scripts serially and publish one complete scenario at a time."""
-    profiles = plan_fpga(root, cases, mode, dry_run, process_only)
+def run_method(root, case, method, mode, runtime, decoder, run, plan, process_only, scripts):
+    """Run native tools in an isolated working directory for one method."""
+    variant = VARIANTS[case][method]
+    output = run / method
+    output.mkdir()
+    debug = variant["trace_debug"]
+    # Native scripts resolve ./scripts and ./results/run from their cwd.
+    with TemporaryDirectory(prefix=".work-", dir=run) as tmp:
+        work = Path(tmp)
+        (work / "scripts").symlink_to(decoder / "scripts", target_is_directory=True)
+        (work / "results").symlink_to(output, target_is_directory=True)
+        if process_only:
+            print(f"Reprocessing {case}/{method}", flush=True)
+            legacy = plan.previous.parent != plan.history
+            raw = plan.previous / method / ("results/run" if legacy else "run")
+            template = (decoder / "hbswitch_dbg.tcl").read_text(encoding="utf-8")
+            reuse_capture(raw, output / "run", probe_files(template, debug))
+            metadata = plan.previous / method / ".capture.json"
+            record = json.loads(metadata.read_text(encoding="utf-8")) if metadata.is_file() else None
+        else:
+            print(f"Running {case}/{method}", flush=True)
+            images = (build_bitstream(root / "fpga", variant["commit"]) if mode == "build"
+                      else nullcontext(root / "bitstreams" / case / method))
+            with images as directory:
+                record = {"case": case, "method": method, "variant": variant, "mode": mode,
+                          "images": file_hashes(directory, PAIR), "runtime": file_hashes(runtime, RUNTIME)}
+                capture(runtime, directory, work, scripts[debug])
+        process_capture(decoder, work, output)
+    return record
+
+
+def run_fpga(root, cases, mode, dry_run=False, *, process_only=False, methods=None,
+             force=False, crosscheck=False):
+    """Collect or reuse methods. Only complete snapshots become public scenarios."""
+    if force and process_only:
+        raise ValueError("--force cannot be used with --process-only")
+    if crosscheck:
+        if tuple(cases) != ("scenario-2",) or (methods and tuple(methods) != CROSSCHECK_METHODS):
+            raise ValueError("FPGA crosscheck requires scenario-2/bbm and scenario-2/dt")
+        methods = CROSSCHECK_METHODS
+        if manual_comparison(root, force):
+            return
+    if methods is not None and (len(cases) != 1 or not methods or
+                                not set(methods).issubset(VARIANTS[cases[0]])):
+        raise ValueError("Select valid FPGA methods for a single scenario")
+    plans, profiles = plan_fpga(root, cases, mode, dry_run, process_only, methods, force, crosscheck)
     if dry_run:
         return
     from ..common.fpga.port_utilization_data import load_port_cycle_data
 
-    outputs = {case: scenario_paths(root, case, process_only) for case in cases}
     source = root / "fpga"
-    runtime = source if process_only else load_runtime(root)
-    if not process_only:
+    runtime = load_runtime(root) if profiles else source
+    scripts = {}
+    if profiles:
         template = (runtime / "hbswitch_dbg.tcl").read_text(encoding="utf-8")
         scripts = {debug: capture_script(template, debug) for debug in profiles}
         if not shutil.which("vivado"):
             raise FileNotFoundError("Set up Vivado on PATH before running FPGA experiments")
 
-    for case, (current, history, previous) in outputs.items():
+    for case, plan in plans.items():
+        current, history, previous = plan.current, plan.history, plan.previous
+        pending, cached = plan.pending, plan.cached
+        if not pending:
+            if crosscheck:
+                link_comparison(root, previous)
+            elif plan.complete and current.resolve() != previous:
+                switch_link(current, previous)
+            continue
         history.mkdir(parents=True, exist_ok=True)
         run = Path(mkdtemp(prefix="run-", dir=history))
         print(f"FPGA run: {run}", flush=True)
         legacy = previous is not None and previous.parent != history
         decoder_source = runtime
         if process_only and not (source / "post-process.sh").is_file():
-            decoder_source = previous / (next(iter(VARIANTS[case])) if legacy else ".decoder")
+            decoder_source = previous / (pending[0] if legacy else ".decoder")
         decoder = save_decoder(decoder_source, run, verify=decoder_source != source)
-        if process_only:
-            template = (decoder / "hbswitch_dbg.tcl").read_text(encoding="utf-8")
-        for method, variant in VARIANTS[case].items():
-            output = run / method
-            output.mkdir()
-            debug = variant["trace_debug"]
-            # Native scripts resolve ./scripts and ./results/run from their cwd.
-            # Isolate those paths so run.sh cannot replace another method's CSVs.
-            with TemporaryDirectory(prefix=".work-", dir=run) as tmp:
-                work = Path(tmp)
-                (work / "scripts").symlink_to(decoder / "scripts", target_is_directory=True)
-                (work / "results").symlink_to(output, target_is_directory=True)
-                if process_only:
-                    print(f"Reprocessing {case}/{method}", flush=True)
-                    raw = previous / method / ("results/run" if legacy else "run")
-                    reuse_capture(raw, output / "run", probe_files(template, debug))
-                else:
-                    print(f"Running {case}/{method}", flush=True)
-                    images = (build_bitstream(source, variant["commit"]) if mode == "build"
-                              else nullcontext(root / "bitstreams" / case / method))
-                    with images as directory:
-                        capture(runtime, directory, work, scripts[debug])
-                process_capture(decoder, work, output)
+        for method in cached:
+            shutil.copytree(previous / method, run / method, copy_function=os.link)
+        config = import_module(f"scripts.appendix.fpga-supplement.{case}.config").PORT_UTILIZATION_CONFIG
+        ready = list(cached)
+        for method in pending:
+            record = run_method(root, case, method, mode, runtime, decoder, run, plan, process_only, scripts)
+            # Keep validated methods if a later board operation fails. Never switch
+            # the public scenario or comparison until its entire set is ready.
+            ready.append(method)
+            selected = [pair for pair in config["methods"] if pair[0] in ready]
+            load_port_cycle_data({**config, "methods": selected}, run)
+            if crosscheck:
+                validate_comparison(run, (method,))
+            if record:
+                output = run / method
+                record["files"] = capture_files(output, VARIANTS[case][method])
+                (output / ".capture.json").write_text(json.dumps(record), encoding="utf-8")
+            if not process_only and (not force or not previous) and method != pending[-1]:
+                switch_link(history / ".available", run)
 
-        # The scenario link switches atomically only after every method passes.
-        config = import_module(f"scripts.appendix.fpga-supplement.{case}.config")
-        load_port_cycle_data(config.PORT_UTILIZATION_CONFIG, run)
-        pending = history / f".{run.name}"
-        pending.symlink_to(run.relative_to(current.parent), target_is_directory=True)
-        pending.replace(current)
-        print(f"Published {case} measurements to {current}", flush=True)
+        if crosscheck:
+            link_comparison(root, run)
+        switch_link(history / ".available", run)
+        if plan.complete and not crosscheck:
+            switch_link(current, run)
+            print(f"Published {case} measurements to {current}", flush=True)
+        else:
+            print(f"Saved validated FPGA methods at {run}", flush=True)

@@ -229,14 +229,21 @@ class LayoutTests(unittest.TestCase):
         with patch("sys.argv", argv), patch.object(run, "execute") as execute, \
                 patch("scripts.fpga.runner.run_fpga") as run_fpga:
             run.main()
-        expected = []
-        for workload in NS3_CASES:
-            expected.append(call(run.processing(workload, 4), True))
-            if workload in BACKBONE:
-                expected.append(call(run.ablation_summary(workload), True))
-            expected.append(call(run.themis_summary(workload), True))
-        self.assertEqual(execute.call_args_list, expected)
-        run_fpga.assert_called_once_with(run.ROOT, tuple(FPGA), "prebuilt", True, process_only=True)
+        commands = [args[0] for args, kwargs in execute.call_args_list]
+        self.assertTrue(all(args[1] for args, kwargs in execute.call_args_list))
+        self.assertEqual([cmd[1].name for cmd in commands], [
+            "process_backbone_summary_data.py", "summarize.py",
+            "process_backbone_summary_data.py", "summarize.py",
+            "summarize_leaf_spine_ai_workload.py",
+            "process_backbone_summary_data.py", "summarize.py",
+            "process_backbone_summary_data.py", "summarize.py",
+            "summarize_leaf_spine_ai_workload.py", "summarize.py", "summarize.py",
+        ])
+        self.assertEqual([cmd[-1] for cmd in commands[6:11:2]],
+                         [run.RESULTS / layout.THEMIS_SWEEP / w for w in NS3_CASES])
+        self.assertEqual(commands[-1][-1], run.RESULTS / layout.CROSSCHECK / "ns3")
+        run_fpga.assert_called_once_with(run.ROOT, tuple(FPGA), "prebuilt", True,
+                                         process_only=True, methods=None, force=False)
 
     def test_missing_voq_table_preserves_previous_sweep(self):
         with TemporaryDirectory() as tmp, patch.object(run, "RESULTS", Path(tmp)):

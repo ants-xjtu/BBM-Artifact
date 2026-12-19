@@ -7,9 +7,6 @@ import math
 from collections.abc import Iterable
 from pathlib import Path
 
-import matplotlib.pyplot as plt
-
-from scripts.common import plotting as myplot
 from scripts.evaluation.ns3 import themis
 
 
@@ -111,6 +108,9 @@ def workload_slug(workload: str) -> str:
 
 def render(loss: dict[str, list[float]], output: Path, workload: str, upper: float) -> None:
     """Render the Figure 14 panel for one backbone workload."""
+    import matplotlib.pyplot as plt
+    from scripts.common import plotting as myplot
+
     path = Path(output) / f"backbone-{workload_slug(workload)}-packet-loss.pdf"
     styles = myplot.comparison_line_styles(METHODS, skip_first_color=False)
     fig, ax = plt.subplots()

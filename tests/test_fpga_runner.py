@@ -62,14 +62,23 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual(plan.count(f"bash {self.fpga}/run.sh"), count)
                 self.assertNotIn("make all", plan)
                 self.assertNotIn("ns3/", plan)
+            plan = self.cli("--case", "scenario-2", "--method", "bbm", "--dry-run")
+            self.assertEqual(plan.count("(prebuilt)"), 1)
+            self.assertIn("scenario-2/bbm", plan)
+            self.assertNotIn("scenario-2/dt", plan)
+            plan = self.cli("--case", "crosscheck", "--platform", "fpga", "--dry-run")
+            self.assertEqual(plan.count("(prebuilt)"), 2)
+            self.assertIn("scenario-2/dt", plan)
+            self.assertNotIn("scenario-2/small_dram", plan)
+            self.assertIn("results/appendix/crosscheck/fpga", plan)
             for options in ((), ("--bitstream", "prebuilt")):
                 plan = self.cli("--case", "all", *options, "--dry-run")
-                self.assertEqual(plan.count("+ ./run-"), 3)
+                self.assertEqual(plan.count("+ ./run-"), 7)
                 self.assertEqual(plan.count("(prebuilt)"), 15)
                 self.assertEqual(plan.count(f"bash {self.fpga}/run.sh"), 15)
                 self.assertNotIn("make all", plan)
             plan = self.cli("--case", "all", "--bitstream", "build", "--dry-run")
-            self.assertEqual(plan.count("+ ./run-"), 3)
+            self.assertEqual(plan.count("+ ./run-"), 7)
             self.assertEqual(plan.count("make all"), 15)
             self.assertEqual(plan.count(f"bash {self.fpga}/post-process.sh"), 15)
             self.assertIn("scenario_3_route_admin", plan)
@@ -77,7 +86,7 @@ class RunnerTests(unittest.TestCase):
             self.assertNotIn("bitstreams/", plan)
             plan = self.cli("--case", "all", "--process-only", "--bitstream", "build",
                             "-j", "2", "--dry-run")
-            self.assertEqual(plan.count("+ "), 8)
+            self.assertEqual(plan.count("+ "), 12)
             self.assertEqual(plan.count("evaluation/ablation/summarize.py"), 2)
             self.assertIn("--workers 2", plan)
             self.assertEqual(plan.count(f"bash {self.fpga}/post-process.sh"), 15)
@@ -88,7 +97,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(list(self.root.iterdir()), [])
 
     def test_invalid_selections(self):
-        for args in (("--case", "scenario-1", "--method", "bbm"),
+        for args in (("--case", "scenario-1", "--method", "unknown"),
                      ("--case", "all", "-j", "0"),
                      ("--case", "scenario-3", "-j", "3"),
                      ("--case", "sndlib", "--bitstream", "build"),
@@ -96,9 +105,9 @@ class RunnerTests(unittest.TestCase):
             with self.subTest(args=args):
                 self.cli(*args, "--dry-run", status=2)
 
-    def images(self):
-        for method in runner.VARIANTS["scenario-1"]:
-            folder = self.root / "bitstreams/scenario-1" / method
+    def images(self, case="scenario-1"):
+        for method in runner.VARIANTS[case]:
+            folder = self.root / "bitstreams" / case / method
             folder.mkdir(parents=True)
             for name in runner.PAIR:
                 (folder / name).write_text(method)
@@ -197,8 +206,20 @@ for name in ila_raw voq_state sram_buffer_usage dram_buffer_usage tm_dropped_pkt
 do echo decoded > "$name.csv"; done
 echo 'Sample in Buffer,cell_tx,port_tx' > port.csv
 echo 'Sample in Buffer,voq_len_0,voq_len_1,voq_len_2,voq_len_3' > voq_len.csv
-awk 'BEGIN {for (i=1; i<=40000; i++) print i ",1,0"}' >> port.csv
-awk 'BEGIN {for (i=1; i<=40000; i++) print i ",1,1,1,1"}' >> voq_len.csv
+samples=40000
+if [[ "$PWD" = */scenario-2/* ]]; then
+    samples=120001
+    for memory in sram dram; do
+        echo "Sample in Buffer,${memory}_usage" > "${memory}_buffer_usage.csv"
+        awk 'BEGIN {for (i=0; i<=120000; i++) print i ",1"}' >> "${memory}_buffer_usage.csv"
+    done
+    for op in read write; do
+        echo "time,completed_ops,throughput_gbps" > "dram_${op}_throughput.csv"
+        awk 'BEGIN {for (i=0; i<300; i++) print i ",1,4.096"}' >> "dram_${op}_throughput.csv"
+    done
+fi
+awk -v n="$samples" 'BEGIN {for (i=1; i<=n; i++) print i ",1,0"}' >> port.csv
+awk -v n="$samples" 'BEGIN {for (i=1; i<=n; i++) print i ",1,1,1,1"}' >> voq_len.csv
 """)
         self.enterContext(patch.dict(runner.RUNTIME, {
             name: hashlib.sha256((runtime / name).read_bytes()).hexdigest() for name in runner.RUNTIME
@@ -303,10 +324,10 @@ awk 'BEGIN {for (i=1; i<=40000; i++) print i ",1,1,1,1"}' >> voq_len.csv
             for name in runner.RUNTIME:
                 self.assertFalse((self.scenario / method / name).exists())
         with patch.dict(os.environ, FAIL_METHOD="dt"):
-            error = self.cli("--case", "scenario-1", status=1)
+            error = self.cli("--case", "scenario-1", "--force", status=1)
             self.assertIn("dt/run/probe_6.csv", error)
         self.assertEqual(self.scenario.resolve(), original)
-        self.cli("--case", "scenario-1", "--bitstream", "prebuilt")
+        self.cli("--case", "scenario-1", "--bitstream", "prebuilt", "--force")
         self.assertNotEqual(self.scenario.resolve(), original)
         self.assertTrue((original / "bbm/port.csv").is_file())
         self.assertEqual(standalone.read_text(), "manual")
@@ -337,7 +358,7 @@ awk 'BEGIN {for (i=1; i<=40000; i++) print i ",1,1,1,1"}' >> voq_len.csv
             self.assertEqual(builder.call_count, 3)
             self.assertEqual(list(builds.iterdir()), [])
             with patch.dict(os.environ, FAIL_METHOD="bbm"):
-                error = self.cli("--case", "scenario-1", "--bitstream", "build", status=1)
+                error = self.cli("--case", "scenario-1", "--bitstream", "build", "--force", status=1)
                 self.assertIn("bbm/run/probe_6.csv", error)
         self.assertEqual(list(builds.iterdir()), [])
         for directory in (self.fpga / "results/.runs/scenario-1").glob("run-*"):
@@ -346,6 +367,119 @@ awk 'BEGIN {for (i=1; i<=40000; i++) print i ",1,1,1,1"}' >> voq_len.csv
         self.assertEqual(sentinel.read_text(), "leave prebuilt unchanged")
         self.cli("--case", "scenario-1", "--process-only")
         self.assertTrue((self.scenario / "bbm/port.csv").is_file())
+
+    def test_interrupted_initial_capture_resumes_with_missing_methods(self):
+        self.images()
+        self.runtime()
+        with patch.dict(os.environ, FAIL_METHOD="dt"), self.assertRaises(FileNotFoundError):
+            runner.run_fpga(self.root, ("scenario-1",), "prebuilt")
+        self.assertFalse(self.scenario.exists())
+        partial = (self.fpga / "results/.runs/scenario-1/.available").resolve(strict=True)
+        self.assertTrue((partial / "bbm/.capture.json").is_file())
+        self.assertFalse((partial / "dt/.capture.json").exists())
+        with patch.object(runner, "capture", wraps=runner.capture) as capture:
+            runner.run_fpga(self.root, ("scenario-1",), "prebuilt")
+            self.assertEqual(capture.call_count, 2)
+        self.assertTrue((self.scenario / "bbm/port.csv").samefile(partial / "bbm/port.csv"))
+        self.assertTrue((self.scenario / "dt/run/probe_52.csv").is_file())
+
+    def test_method_cache_collects_only_missing_or_changed_firmware(self):
+        self.images()
+        self.runtime()
+
+        def collect(*methods, **kwargs):
+            runner.run_fpga(self.root, ("scenario-1",), "prebuilt", methods=methods or None, **kwargs)
+
+        with patch.object(runner, "capture", wraps=runner.capture) as capture:
+            collect("bbm")
+            self.assertFalse(self.scenario.exists())
+            partial = (self.fpga / "results/.runs/scenario-1/.available").resolve(strict=True)
+            self.assertTrue((partial / "bbm/port.csv").is_file())
+            self.assertFalse((partial / "dt").exists())
+            collect("bbm")
+            self.assertEqual(capture.call_count, 1)
+            with patch.object(shutil, "which", return_value=None):
+                self.cli("--case", "scenario-1", "--method", "bbm", "--process-only")
+            refreshed = (partial.parent / ".available").resolve(strict=True)
+            self.assertTrue((refreshed / "bbm/run/probe_51.csv").samefile(partial / "bbm/run/probe_51.csv"))
+            self.assertFalse(self.scenario.exists())
+            collect("dt")
+            self.assertFalse(self.scenario.exists())
+            collect("dt-2d2s")
+            self.assertEqual(capture.call_count, 3)
+            self.assertTrue((self.scenario / "bbm/port.csv").samefile(refreshed / "bbm/port.csv"))
+            published = self.scenario.resolve(strict=True)
+            with patch.object(shutil, "which", return_value=None):
+                collect()
+            self.assertEqual(self.scenario.resolve(strict=True), published)
+            self.assertEqual(capture.call_count, 3)
+            collect("dt", force=True)
+            self.assertEqual(capture.call_count, 4)
+            self.assertFalse((self.scenario / "dt/port.csv").samefile(published / "dt/port.csv"))
+            self.assertTrue((self.scenario / "bbm/port.csv").samefile(published / "bbm/port.csv"))
+            (self.scenario / "bbm/run/probe_52.csv").unlink()
+            collect()
+            self.assertEqual(capture.call_count, 5)
+            with patch.dict(runner.VARIANTS["scenario-1"]["dt"], commit="a" * 40):
+                collect()
+            self.assertEqual(capture.call_count, 6)
+            (self.root / "bitstreams/scenario-1/bbm/hb_switch.ltx").write_text("wrong probes")
+            self.assertIn("bbm (prebuilt)", self.cli("--case", "scenario-1", "--dry-run"))
+
+    def test_crosscheck_measures_only_the_pair_and_reuses_it_for_scenario_2(self):
+        self.images("scenario-2")
+        self.runtime()
+        directory = self.results / "appendix/crosscheck/fpga"
+        for method in runner.CROSSCHECK_METHODS:
+            (directory / method).mkdir(parents=True)
+            (directory / method / ".gitkeep").touch()
+        scenario = self.fpga / "results/scenario-2"
+
+        def collect(**kwargs):
+            runner.run_fpga(self.root, ("scenario-2",), "prebuilt", **kwargs)
+
+        with patch.object(runner, "capture", wraps=runner.capture) as capture:
+            collect(crosscheck=True)
+            self.assertEqual(capture.call_count, 2)
+            self.assertFalse(scenario.exists())
+            original = (directory / ".current").resolve(strict=True)
+            for method in runner.CROSSCHECK_METHODS:
+                self.assertTrue((directory / method / ".gitkeep").is_file())
+                for name in runner.COMPARISON:
+                    self.assertTrue((directory / method / name).samefile(original / method / name))
+            collect(crosscheck=True)
+            self.assertEqual(capture.call_count, 2)
+            with patch.dict(os.environ, FAIL_METHOD="dt"), self.assertRaises(FileNotFoundError):
+                collect(crosscheck=True, force=True)
+            self.assertEqual((directory / ".current").resolve(strict=True), original)
+            capture.reset_mock()
+            collect()
+            self.assertEqual(capture.call_count, 2)
+            self.assertTrue((scenario / "bbm/port.csv").samefile(original / "bbm/port.csv"))
+            with patch.object(runner, "run_script", side_effect=AssertionError):
+                runner.publish_crosscheck(self.root)
+            self.assertEqual((directory / ".current").resolve(strict=True), scenario.resolve(strict=True))
+            self.assertEqual(capture.call_count, 2)
+            with patch.object(shutil, "which", return_value=None):
+                collect(crosscheck=True, process_only=True)
+            self.assertEqual(capture.call_count, 2)
+            self.assertNotEqual((directory / ".current").resolve(strict=True), scenario.resolve(strict=True))
+
+    def test_crosscheck_never_overwrites_manual_inputs(self):
+        directory = self.results / "appendix/crosscheck/fpga"
+        (directory / "bbm").mkdir(parents=True)
+        manual = directory / "bbm/sram_buffer_usage.csv"
+        manual.write_text("manual")
+        with patch.object(runner, "capture", side_effect=AssertionError):
+            with self.assertRaisesRegex(ValueError, "manual FPGA comparison"):
+                runner.run_fpga(self.root, ("scenario-2",), "prebuilt", crosscheck=True)
+            with self.assertRaisesRegex(ValueError, "manual FPGA comparison"):
+                runner.run_fpga(self.root, ("scenario-2",), "prebuilt", crosscheck=True, force=True)
+            self.assertEqual(manual.read_text(), "manual")
+            with patch.object(runner, "validate_comparison") as validate:
+                runner.run_fpga(self.root, ("scenario-2",), "prebuilt", crosscheck=True)
+                validate.assert_called_once_with(directory)
+        self.assertEqual(manual.read_text(), "manual")
 
     def test_manual_results_are_protected(self):
         self.images()

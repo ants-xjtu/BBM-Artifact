@@ -14,7 +14,9 @@ python plot.py --case all --quick-start
 The command reads `paper/data/` and writes 64 PDFs with the `quick-start-` prefix
 under `figures/`. It includes the 32 FPGA panels, 24 ns-3
 panels, and eight FPGA and ns-3 comparisons. Use `python plot.py --list` to see
-the available scenarios, or `python plot.py --case scenario-2 --quick-start` to
+the [experiment groups and cases](../README.md#choose-an-experiment).
+`python plot.py --case main --quick-start` draws the 30 main-paper panels.
+Use `python plot.py --case scenario-2 --quick-start` to
 draw just the nine Scenario 2 FPGA panels across the motivation, evaluation, and
 appendix sections.
 
@@ -22,6 +24,10 @@ To plot one scenario after rerunning it, use a command such as
 `python plot.py --case sndlib --reproduce`. This reads `results/` and writes PDFs
 with the `reproduce-` prefix to `figures/evaluation/ns3/sndlib/`,
 `figures/evaluation/ablation/` and `figures/appendix/themis-sweep/sndlib/`.
+To draw just Figures 14(b) and 17(b), use
+`python plot.py --case ns3-main --workload sndlib --reproduce`.
+For the six SNDlib appendix panels, use
+`python plot.py --case themis-sweep --workload sndlib --reproduce`.
 
 ## Figure layout
 
@@ -105,10 +111,21 @@ and `bbm` at eight loads. The [ablation plotter](../scripts/evaluation/ablation/
 uses these rows for Figure 17(a) on MAWI and Figure 17(b) on SNDlib. Both
 panels share the [ablation directory](../figures/evaluation/ablation/).
 
-Each workload in `appendix/themis-sweep/` contains the Themis rows from its
-evaluation tables. The runner also extracts these rows automatically for local
-runs. To regenerate the archived ablation and Themis tables from the repository
-root, run the following commands.
+The archived evaluation tables combine the main and appendix policies.
+For local runs, `ns3-main` and `themis-sweep` summarize raw simulations
+independently. Each group can run first. Their shared policy,
+`themis-sbm-o8-i0p25`, contributes eight records per backbone workload and
+four AI records. The runner can reuse those 20 simulations across groups.
+
+| Workload | Archived evaluation rows | Local main rows | Local ablation subset | Themis sweep rows |
+| --- | ---: | ---: | ---: | ---: |
+| MAWI | 152 | 56 | 32 | 104 |
+| SNDlib | 152 | 56 | 32 | 104 |
+| Leaf-spine AI | 68 | 20 | — | 52 |
+
+The following commands rebuild the archived ablation and Themis tables from
+the combined archived evaluation data. For local raw records, use
+[`run.py --process-only`](../README.md#reprocess-existing-runs).
 
 ```bash
 for workload in sndlib mawi-trace; do
@@ -130,7 +147,21 @@ For the original Themis and its 8/0.25 variant, the plotter sums `sram_unique_de
 
 **Leaf-spine AI workload.** The 68 records in the archived evaluation table cover 17 policies and four message sizes (32, 64, 128, and 256 MB) for 64-host AllToAllv groups on the `8x16x8-400g` topology. The [AI plotter](../scripts/evaluation/ns3/leaf-spine-ai/plot.py) reads `avg_switch_loss_rate` and `worst_switch_loss_rate` for packet loss. For each message size, it divides `avg_jct_ns` and `max_jct_ns` by the matching BBM values for Figure 15. Figure 29 uses the original Themis maximum as the denominator. Its additional runs have `status=CCT_ONLY` because the archive supplies completion records for them. The five policies in Figure 16 require both switch loss fields. The shared [Themis sweep plotter](../scripts/appendix/themis-sweep/plot.py) reads the filtered workload table for Figure 29.
 
-**FPGA and ns-3 comparisons.** `python plot.py --case crosscheck --quick-start` draws Figures 24 and 25. The plotter reads the ns-3 tables from `appendix/crosscheck/ns3/` and uses the BBM and DT captures from `evaluation/fpga/scenario-2/bbm/` and `motivation/scenario-2/dt/`. Dedicated captures under `results/appendix/crosscheck/fpga/{bbm,dt}/` take precedence for local runs. Archived ns-3 occupancy records keep the event time in microseconds and allocated bytes for each method and memory tier. The reader also accepts local tables with a column per method and tier. DRAM throughput uses duration-weighted 5 µs bins over the first 300 µs.
+**FPGA and ns-3 comparisons.** `python plot.py --case crosscheck --quick-start`
+draws Figures 24 and 25. The plotter reads the ns-3 tables from
+`appendix/crosscheck/ns3/` and uses the BBM and DT captures from
+`evaluation/fpga/scenario-2/bbm/` and `motivation/scenario-2/dt/`.
+Dedicated captures under `results/appendix/crosscheck/fpga/{bbm,dt}/` take
+precedence for [local runs](../README.md#compare-ns-3-and-fpga-measurements).
+
+The [crosscheck summarizer](../scripts/appendix/crosscheck/summarize.py)
+converts the raw `star-sim-motivation-02` simulations to the archive format.
+`buffer-occupancy.csv` records event time in microseconds and allocated bytes
+per method and memory tier. When several events share a timestamp, the last
+state wins. The reader also accepts older tables with a column per method
+and tier. `memory-throughput.csv` contains 60 consecutive 5 µs bins over
+the first 300 µs. Each read or write rate is weighted by the duration of
+its overlap with the bin. Uncovered intervals contribute zero.
 
 ## FPGA captures
 
@@ -228,7 +259,7 @@ and queue traces.
 
 ## Reproducibility notes
 
-Selecting `--case all` keeps the two panels of Figure 14 on a shared y-axis. The upper limit is 8% above the largest plotted loss rate across MAWI and SNDlib. Plotting one workload alone uses only its own peak.
+Selecting `--case ns3-main`, `--case main` or `--case all` with both backbone workloads keeps the two panels of Figure 14 on a shared y-axis. The upper limit is 8% above the largest plotted loss rate across MAWI and SNDlib. Plotting one workload alone uses only its own peak.
 
 For Figures 26 and 30, the archived tables mark the paper formula with `hit_rate_definition=sram_over_total`. The plotter uses `SRAM dequeues / (SRAM dequeues + DRAM dequeues)` for those rows. Local ns-3 tables without that field retain the current formula, `1 - DRAM dequeues / SRAM dequeues`.
 
