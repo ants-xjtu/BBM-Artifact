@@ -1,6 +1,5 @@
 """Run each FPGA method serially and publish one complete scenario at a time."""
 
-from contextlib import nullcontext
 from dataclasses import dataclass
 import errno
 import hashlib
@@ -17,7 +16,6 @@ from tempfile import TemporaryDirectory, mkdtemp
 
 from ..appendix.crosscheck.config import CROSSCHECK_CONFIG, CROSSCHECK_METHODS
 from ..layout import CROSSCHECK
-from .build import build_bitstream
 
 VARIANTS = json.loads(Path(__file__).with_name("variants.json").read_text(encoding="utf-8"))
 PAIR = ("hb_switch.bit", "hb_switch.ltx")
@@ -159,7 +157,7 @@ def capture_files(output, variant):
     return signatures
 
 
-def reusable(root, case, method, previous, mode, runtime):
+def reusable(root, case, method, previous, runtime):
     """A published decoder-only legacy run has no proof of firmware identity."""
     if previous is None:
         return False
@@ -169,12 +167,14 @@ def reusable(root, case, method, previous, mode, runtime):
         record = json.loads((output / ".capture.json").read_text(encoding="utf-8"))
         if (record["case"], record["method"], record["variant"]) != (case, method, variant):
             return False
-        if mode and record["mode"] != mode:
-            return False
+        # Preserve the provenance of reprocessed captures from older runners.
+        # Only prebuilt images qualify for a live run.
         if record["mode"] == "prebuilt":
             images = root / "bitstreams" / case / method
             if any((images / name).exists() for name in PAIR) and record["images"] != file_hashes(images, PAIR):
                 return False
+        elif runtime is not None:
+            return False
         if runtime and (runtime / "run.sh").is_file() and record["runtime"] != file_hashes(runtime, RUNTIME):
             return False
         return record["files"] == capture_files(output, variant)
@@ -298,7 +298,7 @@ class ScenarioPlan:
         return len(self.pending) + len(self.cached) == len(VARIANTS[self.current.name])
 
 
-def plan_fpga(root, cases, mode, dry_run, process_only, methods, force, crosscheck):
+def plan_fpga(root, cases, dry_run, process_only, methods, force, crosscheck):
     """Preflight all selected methods before programming the first FPGA."""
     source = root / "fpga"
     runtime = source
@@ -315,8 +315,7 @@ def plan_fpga(root, cases, mode, dry_run, process_only, methods, force, crossche
         for method, variant in VARIANTS[case].items():
             selected = method in requested
             if not selected or (not process_only and not force):
-                if reusable(root, case, method, previous, mode if selected else None,
-                            None if process_only else runtime):
+                if reusable(root, case, method, previous, None if process_only else runtime):
                     plan.cached.append(method)
                     if selected:
                         print(f"Reusing {case}/{method} from {previous}", flush=True)
@@ -331,14 +330,11 @@ def plan_fpga(root, cases, mode, dry_run, process_only, methods, force, crossche
                     raise FileNotFoundError(f"No saved FPGA run at {raw}. Run --case {case} first.")
             else:
                 profiles.add(variant["trace_debug"])
-                images = (source / "results/.build-<id>/fpga" if mode == "build"
-                          else root / "bitstreams" / case / method)
-                print(f"{case}/{method} ({mode}): {images}/hb_switch.{{bit,ltx}}", flush=True)
+                images = root / "bitstreams" / case / method
+                print(f"{case}/{method} (prebuilt): {images}/hb_switch.{{bit,ltx}}", flush=True)
                 if dry_run:
-                    if mode == "build":
-                        print(f"  {variant['branch']}: git checkout --detach {variant['commit']} && make all")
                     print(f"  bash {runtime / 'run.sh'}")
-                elif mode == "prebuilt":
+                else:
                     check_files(images, PAIR)
             if dry_run:
                 stage = history / "run-<id>"
@@ -355,7 +351,7 @@ def plan_fpga(root, cases, mode, dry_run, process_only, methods, force, crossche
     return plans, profiles
 
 
-def run_method(root, case, method, mode, runtime, decoder, run, plan, process_only, scripts):
+def run_method(root, case, method, runtime, decoder, run, plan, process_only, scripts):
     """Run native tools in an isolated working directory for one method."""
     variant = VARIANTS[case][method]
     output = run / method
@@ -376,18 +372,16 @@ def run_method(root, case, method, mode, runtime, decoder, run, plan, process_on
             record = json.loads(metadata.read_text(encoding="utf-8")) if metadata.is_file() else None
         else:
             print(f"Running {case}/{method}", flush=True)
-            images = (build_bitstream(root / "fpga", variant["commit"]) if mode == "build"
-                      else nullcontext(root / "bitstreams" / case / method))
-            with images as directory:
-                record = {"case": case, "method": method, "variant": variant, "mode": mode,
-                          "images": file_hashes(directory, PAIR), "runtime": file_hashes(runtime, RUNTIME)}
-                capture(runtime, directory, work, scripts[debug])
+            images = root / "bitstreams" / case / method
+            record = {"case": case, "method": method, "variant": variant, "mode": "prebuilt",
+                      "images": file_hashes(images, PAIR), "runtime": file_hashes(runtime, RUNTIME)}
+            capture(runtime, images, work, scripts[debug])
         process_capture(decoder, work, output)
     return record
 
 
-def run_fpga(root, cases, mode, dry_run=False, *, process_only=False, methods=None,
-             force=False, crosscheck=False, stop=None):
+def run_fpga(root, cases, *, dry_run=False, process_only=False, methods=None,
+             force=False, crosscheck=False):
     """Collect or reuse methods. Only complete snapshots become public scenarios."""
     if force and process_only:
         raise ValueError("--force cannot be used with --process-only")
@@ -400,7 +394,7 @@ def run_fpga(root, cases, mode, dry_run=False, *, process_only=False, methods=No
     if methods is not None and (len(cases) != 1 or not methods or
                                 not set(methods).issubset(VARIANTS[cases[0]])):
         raise ValueError("Select valid FPGA methods for a single scenario")
-    plans, profiles = plan_fpga(root, cases, mode, dry_run, process_only, methods, force, crosscheck)
+    plans, profiles = plan_fpga(root, cases, dry_run, process_only, methods, force, crosscheck)
     if dry_run:
         return
     from ..common.fpga.port_utilization_data import load_port_cycle_data
@@ -415,8 +409,6 @@ def run_fpga(root, cases, mode, dry_run=False, *, process_only=False, methods=No
             raise FileNotFoundError("Set up Vivado on PATH before running FPGA experiments")
 
     for case, plan in plans.items():
-        if stop is not None and stop.is_set():
-            return
         current, history, previous = plan.current, plan.history, plan.previous
         pending, cached = plan.pending, plan.cached
         if not pending:
@@ -438,9 +430,7 @@ def run_fpga(root, cases, mode, dry_run=False, *, process_only=False, methods=No
         config = import_module(f"scripts.appendix.fpga-supplement.{case}.config").PORT_UTILIZATION_CONFIG
         ready = list(cached)
         for method in pending:
-            if stop is not None and stop.is_set():
-                return
-            record = run_method(root, case, method, mode, runtime, decoder, run, plan, process_only, scripts)
+            record = run_method(root, case, method, runtime, decoder, run, plan, process_only, scripts)
             # Keep validated methods if a later board operation fails. Never switch
             # the public scenario or comparison until its entire set is ready.
             ready.append(method)

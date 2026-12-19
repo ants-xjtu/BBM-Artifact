@@ -112,21 +112,16 @@ Using a workload name directly as the case selects both groups for it.
 Preview the complete plan with `python run.py --case all --dry-run`.
 Only one live `run.py` command can hold the checkout lock at a time.
 
-For `main`, `all` and two-platform `crosscheck`, ns-3 and FPGA run in
-parallel by default. Each platform runs its own tasks in order. The dry
-run lists the queues separately so the preview stays readable.
+`run.py` runs ns-3 and FPGA tasks serially, including during reprocessing.
+Each task finishes its data processing before the next task starts. A
+failure stops the plan. The dry run lists tasks in execution order.
 
-| Platform | Order within `--case all` |
+| Step in `--case all` | Experiments |
 | --- | --- |
-| ns-3 | Main workloads (MAWI, SNDlib, AI), Themis sweep in the same order, then the motivation experiment for crosscheck |
-| FPGA | Scenarios 1–4, one method at a time, then reuse the Scenario 2 BBM and DT captures for crosscheck |
-
-With `--bitstream build`, the platforms run serially to avoid overlapping
-Vivado builds with simulations. The full sequence is main ns-3 workloads,
-FPGA scenarios, Themis sweep, then crosscheck. With `--process-only`, the
-two queues can always run in parallel because no builds take place.
-If either queue fails, the runner stops scheduling new batches and methods,
-waits for work in progress to finish, and exits with an error.
+| 1 | Main ns-3 workloads, starting with MAWI, followed by SNDlib and AI |
+| 2 | FPGA scenarios 1–4, one method at a time |
+| 3 | Themis sweep in the same ns-3 workload order |
+| 4 | ns-3 motivation experiment, then reuse the Scenario 2 BBM and DT captures for crosscheck |
 
 Use `-j N` or `--jobs N` to set the ns-3 concurrency limit (default 24).
 `run.py` passes this limit to the native simulation, matrix preparation
@@ -265,9 +260,8 @@ archived measurements. The runner retains the simulator's current timing.
 
 ### Reprocess existing runs
 
-Use `--process-only` with any case or group. It skips simulations,
-builds and board access. It takes precedence over `--bitstream`, even when set
-to `build`. Processing `all` requires saved runs for both platforms.
+Use `--process-only` with any case or group to skip simulations and board
+access. Processing `all` requires saved runs for both platforms.
 
 ```bash
 python run.py --case sndlib --process-only
@@ -284,8 +278,11 @@ Archived summaries in `paper/data/` cannot substitute for raw records.
 For FPGA, the runner reads `fpga/results/scenario-N/<method>/run/*.csv` and
 invokes `fpga/post-process.sh`. If the FPGA checkout is unavailable, the runner
 verifies the saved decoder against [the recorded checksums](scripts/fpga/runtime.sha256)
-before using it. Reprocessing needs no bitstreams or Vivado. Treat raw and decoded CSVs as
-read-only because successive runs can share them through hard links.
+before using it. Reprocessing needs no bitstreams or Vivado. It also works
+with captures made from images that an older runner built locally. A live
+run collects those measurements again using the prebuilt images.
+Treat raw and decoded CSVs as read-only because successive runs can share
+them through hard links.
 
 For an older run, `--process-only` can also read
 `results/fpga-runs/scenario-N/current/<method>/results/run/` when the new
@@ -312,10 +309,12 @@ device to the hardware server at `localhost:3121`. Use Bash and initialize the
 git submodule update --init --recursive -- fpga
 ```
 
-**Prebuilt images (default).** For each new capture, supply a matching
+**Prebuilt images are required for new captures.** Supply a matching
 `hb_switch.bit` and `hb_switch.ltx` from the same build in
-`bitstreams/scenario-N/<method>/`. The repository includes empty directories.
-Missing pairs stop the run before the first board operation. You can skip the
+`bitstreams/scenario-N/<method>/`. The repository includes empty directories
+for all 15 combinations. The [variant list](scripts/fpga/variants.json)
+identifies the source revision for each image. The runner checks all required
+pairs before programming the board and never builds bitstreams. You can skip the
 submodule checkout if your bundle includes the [runtime files](scripts/fpga/runtime.sha256)
 under `bitstreams/runtime/`. The runner checks the bundled scripts against these
 SHA-256 digests before executing them.
@@ -323,18 +322,6 @@ SHA-256 digests before executing them.
 ```bash
 python run.py --case scenario-1
 python plot.py --case scenario-1 --reproduce
-```
-
-**Build from source.** With Git, Make, Vivado and the FPGA submodule available,
-use `--bitstream build` to build the images for new captures. The runner builds each
-[pinned revision](scripts/fpga/variants.json) in a temporary clone under
-`fpga/results/` and uses its `.bit` and `.ltx` files directly. Allow enough
-space there for one Vivado build. The runner removes the clone and outputs after
-each capture, including when a build or capture fails. The prebuilt files in
-`bitstreams/`, the submodule checkout and saved measurements stay intact.
-
-```bash
-python run.py --case scenario-1 --bitstream build
 ```
 
 To run and plot all four FPGA scenarios, including the supplementary panels,

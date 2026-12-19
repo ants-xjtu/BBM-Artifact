@@ -7,13 +7,13 @@ from io import StringIO
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
-from threading import Event
+from threading import current_thread
 import unittest
 from unittest.mock import patch
 
 import plot
 import run
-from scripts.cases import CASES, GROUPS, NS3_CASES
+from scripts.cases import CASES, FPGA, GROUPS, NS3_CASES
 from scripts.evaluation.ns3 import themis
 from scripts.execution import ns3, state
 from scripts.execution.planner import MOTIVATION, Task, batches, build_plan, workload_task
@@ -76,15 +76,50 @@ class ExecutionTests(unittest.TestCase):
                 for batch in jobs:
                     self.assertEqual(tuple(range(batch.points[0], batch.points[-1] + 1, 10)), batch.points)
 
-    def test_peer_failure_stops_between_native_batches(self):
-        # Non-contiguous MAWI loads require two separate native invocations.
-        task = Task("ns3-main", "mawi-trace", ("bbm",), (20, 40))
-        args = argparse.Namespace(force=True, dry_run=False, jobs=24)
-        stop = Event()
-        with patch.object(ns3, "run_batch", side_effect=lambda *_: stop.set()) as dispatch:
-            count = ns3.simulate(run.ROOT / "ns3", task, args, set(), stop=stop)
-        self.assertEqual(count, 1)
-        self.assertEqual(dispatch.call_count, 1)
+    def test_mixed_plans_run_serially_in_preview_order(self):
+        thread = current_thread()
+        for case in ("main", "all", "crosscheck"):
+            for process_only, dry_run in ((False, False), (True, False), (False, True)):
+                with self.subTest(case=case, process_only=process_only, dry_run=dry_run):
+                    tasks = build_plan(case, GROUPS.get(case, (case,)))
+                    args = argparse.Namespace(case=case, process_only=process_only, dry_run=dry_run,
+                                              method=None, force=False, jobs=24)
+                    calls = []
+
+                    def record(step):
+                        self.assertIs(current_thread(), thread)
+                        calls.append(step)
+                        return 0
+
+                    def capture(root, cases, **kwargs):
+                        self.assertEqual(kwargs["process_only"], process_only)
+                        self.assertEqual(kwargs["dry_run"], dry_run)
+                        record(cases)
+
+                    with redirect_stdout(StringIO()), patch.object(run.runner, "run_fpga", capture), \
+                            patch.object(run.runner, "publish_crosscheck", lambda *_: record("reuse")), \
+                            patch.object(ns3, "simulate", lambda _, task, *a: record(("run", task))), \
+                            patch.object(run, "summarize", lambda task, _: record(("summary", task))):
+                        run.run_plan(tasks, args)
+
+                    expected = []
+                    for task in tasks:
+                        if task.platform == "ns3":
+                            if not process_only:
+                                expected.append(("run", task))
+                            expected.append(("summary", task))
+                        elif task.group == "crosscheck":
+                            expected.append("reuse" if case == "all" else ("scenario-2",))
+                        elif tuple(FPGA) not in expected:
+                            expected.append(tuple(FPGA))
+                    self.assertEqual(calls, expected)
+
+    def test_ns3_failure_prevents_fpga_dispatch(self):
+        args = argparse.Namespace(case="main", dry_run=False, process_only=False)
+        with patch.object(ns3, "simulate", side_effect=ValueError("failed simulation")), \
+                patch.object(run.runner, "run_fpga") as capture, self.assertRaisesRegex(ValueError, "failed"):
+            run.run_plan(build_plan("main", GROUPS["main"]), args)
+        capture.assert_not_called()
 
     def test_retry_after_one_failed_point_keeps_success_and_restores_old_data(self):
         task = Task("crosscheck", MOTIVATION, ("bbm", "dt"))

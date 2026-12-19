@@ -1,1 +1,1 @@
-"""Build and run FPGA experiments for the paper scenarios."""
+"""Run FPGA experiments with prebuilt images for the paper scenarios."""
