@@ -3,7 +3,7 @@
 This artifact compares BBM with other switch buffer management policies.
 [Redraw the paper figures](#redraw-the-paper-figures) using the included data, or
 [rerun the experiments](#rerun-the-experiments) to collect new measurements.
-The [figure index](paper/README.md) lists the commands and reference PDFs for each experiment.
+The [figure index](paper/README.md) maps each experiment to its paper figures.
 
 ## Setup
 
@@ -34,7 +34,6 @@ Each `quick-start-fig*.pdf` sits beside its `reference-fig*.pdf` original.
 
 Keep the [Python environment](#setup) active. A full run needs SSH access to the [submodules](.gitmodules),
 MAWI and SNDlib traffic data, Vivado and one Alveo U50.
-To run without traffic files or an FPGA, try the [AI workload](paper/README.md#ai-workload) after step 1.
 
 ### 1. Build ns-3
 
@@ -103,7 +102,5 @@ python plot.py --case all --reproduce
 find figures -type f -name 'reproduce-fig*.pdf' -size +0c | wc -l
 ```
 
-Expect **64 PDFs** and no `Skipping` messages. In [the MAWI directory](figures/evaluation/ns3/mawi-trace/),
-compare `reproduce-fig14a.pdf` with `reference-fig14a.pdf`.
-At 90% MAWI load, the paper reports **0.97% packet loss for BBM** and **15.44% for DT-Hybrid**.
-See [reproduction notes](paper/README.md#reproduction-notes) for known differences.
+Expect **64 PDFs** and no `Skipping` messages. Compare each `reproduce-fig*.pdf`
+with the matching `reference-fig*.pdf` in the same directory.
