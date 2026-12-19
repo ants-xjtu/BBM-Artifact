@@ -83,10 +83,11 @@ def ns3_directory(data, workload, section=NS3_EVALUATION):
     """Prefer the requested section, with main-table fallbacks for older runs."""
     selected = data / section / workload
     main = data / NS3_EVALUATION / workload
-    if workload in BACKBONE and section in (NS3_EVALUATION, ABLATION):
-        for directory in (selected, main):
-            if (directory / "bm-summary.csv").is_file():
-                return directory
+    if workload in BACKBONE:
+        if (selected / "bm-summary.csv").is_file():
+            return selected
+        if section == ABLATION and (main / "bm-summary.csv").is_file():
+            return main
     candidates = (selected, main, data / "ns3" / workload)
     summary = "ai-workload-summary.csv" if workload == "leaf-spine-ai" else "across-load/bm-summary.csv"
     return next((path for path in candidates if (path / summary).is_file()), candidates[0])

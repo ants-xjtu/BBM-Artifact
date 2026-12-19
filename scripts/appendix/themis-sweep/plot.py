@@ -17,14 +17,21 @@ HIT_METHODS = (themis.ORIGINAL, backbone.SELECTED_THEMIS)
 
 def _read_backbone(data: Path):
     """Read Themis loss and hit-rate rows from one appendix workload."""
-    path = data / "across-load" / "bm-summary.csv"
-    selected = backbone.read_rows(path, themis.METHODS, hit_methods=HIT_METHODS)
+    path = data / "bm-summary.csv"
+    legacy = not path.is_file() and (data / "across-load/bm-summary.csv").is_file()
+    if legacy:
+        path = data / "across-load/bm-summary.csv"
+    selected = backbone.read_rows(path, themis.METHODS, hit_methods=HIT_METHODS, legacy_hits=legacy)
 
     def curve(bm, field):
         return [100 * float(selected[bm, load][field])
                 for load in backbone.LOADS]
 
-    worst = _worst_port_curves(selected, data / "by-load")
+    if legacy:
+        # The paper archive and older runs have separate per-load VOQ tables.
+        worst = _worst_port_curves(selected, data / "by-load")
+    else:
+        worst = {bm: curve(bm, "worst_port_sram_hit_rate") for bm in HIT_METHODS}
     loss = {bm: curve(bm, "drop_rate") for bm in themis.METHODS}
     return loss, curve(themis.ORIGINAL, "sram_hit_rate"), worst
 

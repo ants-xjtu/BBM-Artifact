@@ -45,11 +45,6 @@ def processing(scene, jobs, *, methods=(), source=None, output=None):
     return [sys.executable, tools / tool, *args, "--output-dir", output]
 
 
-def themis_summary(scene, source=None):
-    return [sys.executable, ROOT / "scripts" / THEMIS_SWEEP / "summarize.py",
-            source or RESULTS / NS3_EVALUATION / scene, "--output-dir", RESULTS / THEMIS_SWEEP / scene]
-
-
 def execute(command, dry_run):
     ns3.execute(ROOT / "ns3", command, dry_run)
 
@@ -91,6 +86,7 @@ def summarize(task, args):
         return
 
     sweep = task.group == "themis-sweep"
+    section = THEMIS_SWEEP if sweep else NS3_EVALUATION
     if not args.dry_run:
         RESULTS.mkdir(exist_ok=True)
     workspace = (nullcontext(RESULTS / ".stage-<id>") if args.dry_run
@@ -109,7 +105,7 @@ def summarize(task, args):
                     link = source / directory.relative_to(raw)
                     link.parent.mkdir(parents=True, exist_ok=True)
                     link.symlink_to(directory, target_is_directory=True)
-        tables = stage / NS3_EVALUATION / scene
+        tables = stage / section / scene
         execute(processing(scene, args.jobs, methods=task.methods, source=source, output=tables),
                 args.dry_run)
         table = tables / ("across-load/bm-summary.csv" if scene in BACKBONE else "ai-workload-summary.csv")
@@ -119,12 +115,8 @@ def summarize(task, args):
                 backbone.read_rows(table, task.methods, hit_methods=hit)
             else:
                 ai.rows(table, task.methods)
-        if sweep:
-            # Never overwrite the main tables with a sweep-only policy set.
-            execute(themis_summary(scene, tables), args.dry_run)
-            return
-        summaries = {NS3_EVALUATION: table}
-        if scene in BACKBONE:
+        summaries = {section: table}
+        if not sweep and scene in BACKBONE:
             ablation = stage / ABLATION / scene
             execute([sys.executable, ROOT / "scripts" / ABLATION / "summarize.py", tables,
                      "--output-dir", ablation], args.dry_run)

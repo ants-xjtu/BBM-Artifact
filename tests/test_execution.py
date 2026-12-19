@@ -270,19 +270,29 @@ class ExecutionTests(unittest.TestCase):
                     return real(command, dry_run)
                 methods = command[command.index("--bm") + 1:-2]
                 source = run.ROOT / "paper/data" / NS3_EVALUATION / scene
-                for table in source.rglob("*.csv"):
-                    dest = command[-1] / table.relative_to(source)
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    with table.open() as src, dest.open("w") as out:
-                        reader = csv.DictReader(src)
-                        writer = csv.DictWriter(out, reader.fieldnames)
-                        writer.writeheader()
-                        writer.writerows(r for r in reader if r["bm"] in methods)
+                table = Path("across-load/bm-summary.csv")
+                dest = command[-1] / table
+                dest.parent.mkdir(parents=True)
+                with (source / table).open() as src, dest.open("w") as out:
+                    reader = csv.DictReader(src)
+                    writer = csv.DictWriter(out, [*reader.fieldnames, "worst_port_sram_hit_rate"])
+                    writer.writeheader()
+                    for row in reader:
+                        if row["bm"] in methods:
+                            writer.writerow(dict(row, worst_port_sram_hit_rate="0.25"))
+                detail = command[-1] / "by-load/50G-20%/voq-hit-rate-summary.csv"
+                detail.parent.mkdir(parents=True)
+                detail.write_text("unused")
 
             with patch.object(run, "execute", native), redirect_stdout(StringIO()):
                 run.summarize(sweep, args)
                 self.assertFalse((run.RESULTS / NS3_EVALUATION).exists())
-                appendix = run.RESULTS / THEMIS_SWEEP / scene / "across-load/bm-summary.csv"
+                appendix = run.RESULTS / THEMIS_SWEEP / scene / "bm-summary.csv"
+                self.assertEqual(list((run.RESULTS / THEMIS_SWEEP).rglob("*.csv")), [appendix])
+                with appendix.open() as stream:
+                    rows = list(csv.DictReader(stream))
+                self.assertEqual({r["bm"] for r in rows}, set(sweep.methods))
+                self.assertEqual({r["worst_port_sram_hit_rate"] for r in rows}, {"0.25"})
                 saved = appendix.read_bytes()
                 run.summarize(main, args)
                 self.assertEqual(saved, appendix.read_bytes())
@@ -291,12 +301,15 @@ class ExecutionTests(unittest.TestCase):
                 self.assertEqual(len(output.read_text().splitlines()), 57)
                 self.assertEqual(len(ablation.read_text().splitlines()), 33)
                 expected = run.ROOT / "paper/data" / ABLATION / scene / "bm-summary.csv"
-                self.assertEqual(ablation.read_bytes(), expected.read_bytes())
+                with expected.open() as src, ablation.open() as actual:
+                    self.assertEqual(list(csv.DictReader(actual)),
+                                     [dict(r, worst_port_sram_hit_rate="0.25") for r in csv.DictReader(src)])
                 self.assertEqual(len(saved.splitlines()), 105)
                 self.assertCountEqual((run.RESULTS / "evaluation").rglob("*.csv"), [output, ablation])
                 self.assertFalse((output.parent / "by-load").exists())
                 self.assertFalse((output.parent / "across-load").exists())
                 original = output.read_bytes()
+                original_ablation = ablation.read_bytes()
                 run.summarize(sweep, args)
                 self.assertEqual(original, output.read_bytes())
-                self.assertEqual(ablation.read_bytes(), expected.read_bytes())
+                self.assertEqual(original_ablation, ablation.read_bytes())

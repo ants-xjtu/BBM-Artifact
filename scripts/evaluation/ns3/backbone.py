@@ -31,15 +31,18 @@ def _number(row: dict[str, str], field: str, location: str) -> float:
     return value
 
 
-def read_rows(path: Path, methods, *, hit_methods=()):
+def read_rows(path: Path, methods, *, hit_methods=(), legacy_hits=False):
     """Validate loss records and any hit rates required by the appendix."""
     methods = frozenset(methods)
+    hit_fields = ("sram_hit_rate",) if legacy_hits else ("sram_hit_rate", "worst_port_sram_hit_rate")
     with path.open(newline="", encoding="utf-8-sig") as stream:
         reader = csv.DictReader(stream)
         header = reader.fieldnames or []
         required = {"bm", "load_percent", "status", "drop_rate"}
         if hit_methods:
-            required |= {"load_label", "hit_rate_status", "sram_hit_rate"}
+            required.update(("hit_rate_status", *hit_fields))
+            if legacy_hits:
+                required.add("load_label")
         missing = sorted(required - set(header))
         if missing or len(header) != len(set(header)):
             raise ValueError(f"{path}: duplicate columns or missing fields {missing}")
@@ -68,9 +71,9 @@ def read_rows(path: Path, methods, *, hit_methods=()):
             if bm in hit_methods:
                 if row["hit_rate_status"] != "ok":
                     raise ValueError(f"{location}: incomplete hit rates")
-                hit_rate = _number(row, "sram_hit_rate", location)
-                if not 0 <= hit_rate <= 1:
-                    raise ValueError(f"{location}: invalid sram_hit_rate for {bm}")
+                for field in hit_fields:
+                    if not 0 <= _number(row, field, location) <= 1:
+                        raise ValueError(f"{location}: invalid {field} for {bm}")
             selected[key] = row
     for bm in methods:
         for load in LOADS:

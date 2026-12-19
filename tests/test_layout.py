@@ -5,7 +5,6 @@ import csv
 from pathlib import Path
 import re
 from shutil import copyfile
-import subprocess
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
@@ -16,7 +15,7 @@ import run
 from scripts import layout
 from scripts.cases import BACKBONE, FPGA, NS3_CASES
 from scripts.evaluation.ablation.summarize import METHODS as ABLATION_METHODS
-from scripts.evaluation.ns3 import backbone
+from scripts.evaluation.ns3 import backbone, themis
 from scripts.execution.planner import workload_task
 
 
@@ -150,29 +149,54 @@ class LayoutTests(unittest.TestCase):
             with self.assertRaisesRegex(FileNotFoundError, "no FPGA inputs"):
                 tuple(plot.available_cases((case,), root / "paper/data"))
 
-    def test_summary_outputs_and_themis_selection(self):
-        with TemporaryDirectory() as tmp, patch.object(run, "RESULTS", Path(tmp)):
-            for workload in NS3_CASES:
+    def test_flat_sweep_precedes_legacy_tables_and_reads_port_rates_directly(self):
+        sweep = plot.plotter(layout.THEMIS_SWEEP)
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for workload in BACKBONE:
                 with self.subTest(workload=workload):
-                    evaluation = run.RESULTS / "evaluation/ns3" / workload
-                    appendix = run.RESULTS / "appendix/themis-sweep" / workload
-                    self.assertEqual(run.processing(workload, 2)[-2:], ["--output-dir", evaluation])
+                    archived = ARCHIVE / layout.THEMIS_SWEEP / workload
+                    loss, average, _ = sweep._read_backbone(archived)
+                    evaluation = root / layout.NS3_EVALUATION / workload
                     evaluation.parent.mkdir(parents=True, exist_ok=True)
                     evaluation.symlink_to(ARCHIVE / layout.NS3_EVALUATION / workload)
-                    subprocess.run(run.themis_summary(workload), check=True)
-                    self.assertEqual(layout.ns3_directory(run.RESULTS, workload), evaluation)
-                    self.assertEqual(layout.ns3_directory(run.RESULTS, workload, layout.THEMIS_SWEEP),
-                                     appendix)
-                    tables = list(appendix.rglob("*.csv"))
-                    self.assertEqual(len(tables), 9 if workload in BACKBONE else 1)
-                    for table in tables:
-                        relative = table.relative_to(appendix)
-                        archived = ARCHIVE / layout.THEMIS_SWEEP / workload / relative
-                        self.assertEqual(table.read_bytes(), archived.read_bytes(), relative)
-                        with (evaluation / relative).open() as src, table.open() as dst:
-                            selected = [r for r in csv.DictReader(src) if r["bm"].startswith("themis")]
-                            self.assertTrue(selected)
-                            self.assertEqual(list(csv.DictReader(dst)), selected)
+                    appendix = root / layout.THEMIS_SWEEP / workload
+                    appendix.mkdir(parents=True)
+                    rates = {themis.ORIGINAL: "0.25", backbone.SELECTED_THEMIS: "0.125"}
+                    with (archived / "across-load/bm-summary.csv").open() as src, \
+                            (appendix / "bm-summary.csv").open("w") as out:
+                        reader = csv.DictReader(src)
+                        writer = csv.DictWriter(out, [*reader.fieldnames, "worst_port_sram_hit_rate"])
+                        writer.writeheader()
+                        for row in reader:
+                            writer.writerow(dict(row, worst_port_sram_hit_rate=rates.get(row["bm"], "")))
+                    self.assertEqual(layout.ns3_directory(root, workload, layout.THEMIS_SWEEP), appendix)
+                    expected = {bm: [100 * float(rate)] * len(backbone.LOADS) for bm, rate in rates.items()}
+                    self.assertEqual(sweep._read_backbone(appendix), (loss, average, expected))
+                    # Old per-load files may coexist with a new summary.
+                    for name in ("across-load", "by-load"):
+                        (appendix / name).symlink_to(archived / name)
+                    self.assertEqual(sweep._read_backbone(appendix), (loss, average, expected))
+
+    def test_ai_sweep_publishes_only_the_native_ai_summary(self):
+        with TemporaryDirectory() as tmp, patch.object(run, "ROOT", Path(tmp)), \
+                patch.object(run, "RESULTS", Path(tmp) / "results"):
+            scene = "leaf-spine-ai"
+            task = workload_task("themis-sweep", scene)
+            for method, point in task.grid():
+                run.ns3.raw_directory(run.ROOT / "ns3", scene, method, point).mkdir(parents=True)
+            source = ARCHIVE / layout.THEMIS_SWEEP / scene / "ai-workload-summary.csv"
+
+            def native(command, dry_run):
+                command[-1].mkdir(parents=True)
+                copyfile(source, command[-1] / source.name)
+                (command[-1] / "extra.csv").touch()
+
+            with patch.object(run, "execute", native):
+                run.summarize(task, SimpleNamespace(dry_run=False, jobs=2))
+            target = run.RESULTS / layout.THEMIS_SWEEP / scene / source.name
+            self.assertEqual(list(run.RESULTS.rglob("*.csv")), [target])
+            self.assertEqual(target.read_bytes(), source.read_bytes())
 
     def test_ablation_prefers_dedicated_table_and_accepts_older_main_tables(self):
         combined = Path("across-load/bm-summary.csv")
@@ -277,15 +301,15 @@ class LayoutTests(unittest.TestCase):
             "process_backbone_summary_data.py", "summarize.py",
             "process_backbone_summary_data.py", "summarize.py",
             "summarize_leaf_spine_ai_workload.py",
-            "process_backbone_summary_data.py", "summarize.py",
-            "process_backbone_summary_data.py", "summarize.py",
-            "summarize_leaf_spine_ai_workload.py", "summarize.py", "summarize.py",
+            "process_backbone_summary_data.py", "process_backbone_summary_data.py",
+            "summarize_leaf_spine_ai_workload.py", "summarize.py",
         ])
         for native, extract in ((commands[0], commands[1]), (commands[2], commands[3])):
             self.assertEqual(extract[1], run.ROOT / "scripts" / layout.ABLATION / "summarize.py")
             self.assertEqual(extract[2], native[-1])
-        self.assertEqual([cmd[-1] for cmd in commands[6:11:2]],
-                         [run.RESULTS / layout.THEMIS_SWEEP / w for w in NS3_CASES])
+        for native, workload in zip(commands[5:7], BACKBONE):
+            self.assertEqual(native[native.index("--bm") + 1:-2], list(themis.METHODS))
+            self.assertEqual(native[-1].name, workload)
         self.assertEqual(commands[-1][-1], run.RESULTS / layout.CROSSCHECK / "ns3")
         shared = dict(dry_run=True, process_only=True, force=False, image_source="prebuild")
         self.assertEqual(run_fpga.call_args_list, [
@@ -293,19 +317,43 @@ class LayoutTests(unittest.TestCase):
             call(run.ROOT, ("scenario-2",), methods=("bbm", "dt"), crosscheck=True, **shared),
         ])
 
-    def test_missing_voq_table_preserves_previous_sweep(self):
+    def test_invalid_port_rate_preserves_previous_sweep_and_cannot_be_plotted(self):
+        scene = "sndlib"
+        task = workload_task("themis-sweep", scene)
+        sweep = plot.plotter(layout.THEMIS_SWEEP)
+        column = "worst_port_sram_hit_rate"
         with TemporaryDirectory() as tmp, patch.object(run, "RESULTS", Path(tmp)):
-            table = Path("across-load/bm-summary.csv")
-            source = run.RESULTS / "evaluation/ns3/sndlib" / table
-            previous = run.RESULTS / "appendix/themis-sweep/sndlib" / table
-            source.parent.mkdir(parents=True)
+            previous = run.RESULTS / layout.THEMIS_SWEEP / scene / "bm-summary.csv"
             previous.parent.mkdir(parents=True)
-            source.write_text("bm,load_label\nthemis,50G-20%\n")
-            previous.write_text("previous summary\n")
-            result = subprocess.run(run.themis_summary("sndlib"), capture_output=True, text=True)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("voq-hit-rate-summary.csv", result.stderr)
-            self.assertEqual(previous.read_text(), "previous summary\n")
+            previous.write_text("previous summary")
+            bad = Path(tmp) / "invalid"
+            bad.mkdir()
+            archived = ARCHIVE / layout.THEMIS_SWEEP / scene
+            for name in ("across-load", "by-load"):
+                (bad / name).symlink_to(archived / name)
+
+            def native(command, dry_run):
+                target = command[-1] / "across-load/bm-summary.csv"
+                target.parent.mkdir(parents=True)
+                copyfile(bad / "bm-summary.csv", target)
+
+            for rate in (None, "", "nan", "-0.1", "1.1"):
+                with self.subTest(rate=rate):
+                    with (archived / "across-load/bm-summary.csv").open() as src, \
+                            (bad / "bm-summary.csv").open("w") as out:
+                        reader = csv.DictReader(src)
+                        fields = reader.fieldnames if rate is None else [*reader.fieldnames, column]
+                        writer = csv.DictWriter(out, fields)
+                        writer.writeheader()
+                        for row in reader:
+                            if rate is not None:
+                                row[column] = rate if row["bm"] == backbone.SELECTED_THEMIS else "0.5"
+                            writer.writerow(row)
+                    with patch.object(run, "execute", native), self.assertRaisesRegex(ValueError, column):
+                        run.summarize(task, SimpleNamespace(dry_run=False, jobs=2))
+                    self.assertEqual(previous.read_text(), "previous summary")
+                    with self.assertRaisesRegex(ValueError, column):
+                        sweep._read_backbone(bad)
 
 
 if __name__ == "__main__":

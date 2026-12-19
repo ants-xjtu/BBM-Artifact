@@ -103,6 +103,12 @@ Figure 14 reads `bm-summary.csv` for MAWI and SNDlib. Figures 15 and 16 use
 four ablation policies from the same runs and saves a separate `bm-summary.csv`
 in each of `results/evaluation/ablation/mawi-trace/` and `results/evaluation/ablation/sndlib/`.
 
+The Themis sweep stores one table per workload under `results/appendix/themis-sweep/`.
+MAWI and SNDlib each use `bm-summary.csv`. Figures 26 and 30 read the
+`worst_port_sram_hit_rate` column computed by ns-3. The AI workload uses
+`leaf-spine-ai/ai-workload-summary.csv`. To refresh these tables from saved
+simulations, run `python run.py --case themis-sweep --process-only`.
+
 ```bash
 python plot.py --case all --reproduce
 find figures -type f -name 'reproduce-fig*.pdf' -size +0c | wc -l
