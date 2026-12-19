@@ -11,7 +11,7 @@ from unittest.mock import call, patch
 import plot
 import run
 from scripts import layout
-from scripts.cases import BACKBONE, NS3_CASES
+from scripts.cases import BACKBONE, FPGA, NS3_CASES
 
 
 ARCHIVE = plot.ROOT / "paper/data"
@@ -144,15 +144,17 @@ class LayoutTests(unittest.TestCase):
                 self.assertTrue(supplement.is_file())
                 self.assertEqual(evaluation.read_bytes(), supplement.read_bytes())
 
-    def test_process_only_dispatches_both_summary_steps(self):
+    def test_process_only_dispatches_both_summary_steps_and_all_fpga_scenarios(self):
         argv = ["run.py", "--case", "all", "--process-only", "--dry-run"]
-        with patch("sys.argv", argv), patch.object(run, "execute") as execute:
+        with patch("sys.argv", argv), patch.object(run, "execute") as execute, \
+                patch("scripts.fpga.runner.run_fpga") as run_fpga:
             run.main()
         expected = []
         for workload in NS3_CASES:
             expected.append(call(run.processing(workload, 4), True))
             expected.append(call(run.themis_summary(workload), True))
         self.assertEqual(execute.call_args_list, expected)
+        run_fpga.assert_called_once_with(run.ROOT, tuple(FPGA), "prebuilt", True, process_only=True)
 
     def test_missing_voq_table_preserves_previous_sweep(self):
         with TemporaryDirectory() as tmp, patch.object(run, "RESULTS", Path(tmp)):

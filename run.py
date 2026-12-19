@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Run ns-3 workloads or every FPGA method in a selected scenario."""
+"""Run or reprocess experiments. --case all runs ns-3 first, then all FPGA
+scenarios. Live FPGA experiments reprogram the board."""
 
 import argparse
 from pathlib import Path
@@ -97,37 +98,36 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     add_case_argument(parser, RUN_CASES)
     parser.add_argument("--bitstream", choices=("prebuilt", "build"),
-                        help="Use prebuilt FPGA images (scenario default) or rebuild from source. "
-                             "With --case all, this selects all four FPGA scenarios instead of ns-3.")
+                        help="Use prebuilt FPGA images (default) or rebuild them before capture.")
     parser.add_argument("--process-only", action="store_true",
-                        help="Use existing ns3/results runs without launching the simulator.")
+                        help="Process saved ns-3 records and FPGA captures without simulation, "
+                             "compilation or board access. Ignores --bitstream.")
     parser.add_argument("--dry-run", action="store_true", help="Print commands without running them.")
     parser.add_argument("-j", "--jobs", type=int, help="Concurrent ns-3 jobs per stage (default: 4).")
     args = parser.parse_args()
     scenes = selected_cases(parser, args, RUN_CASES)
-    # Existing --case all invocations must never program a board implicitly.
-    if args.case == ["all"]:
-        scenes = tuple(FPGA) if args.bitstream else NS3_CASES
+    workloads = tuple(scene for scene in scenes if scene in NS3_CASES)
+    scenarios = tuple(scene for scene in scenes if scene in FPGA)
+    if args.jobs is not None and not workloads:
+        parser.error("--jobs applies only to ns-3")
+    if args.bitstream and not scenarios:
+        parser.error("--bitstream requires an FPGA scenario or --case all")
+    jobs = 4 if args.jobs is None else args.jobs
+    if jobs < 1:
+        parser.error("--jobs must be positive")
+    if workloads and not args.dry_run and not TOOLS.is_dir():
+        parser.error("Initialize the simulator with git submodule update --init --recursive -- ns3")
     try:
-        if scenes[0] in FPGA:
-            if args.jobs is not None or args.process_only:
-                parser.error("--jobs and --process-only apply only to ns-3")
-            from scripts.fpga.runner import run_fpga
-
-            run_fpga(ROOT, scenes, args.bitstream or "prebuilt", args.dry_run)
-            return
-        if args.bitstream:
-            parser.error("--bitstream requires an FPGA scenario or --case all")
-        jobs = 4 if args.jobs is None else args.jobs
-        if jobs < 1:
-            parser.error("--jobs must be positive")
-        if not args.dry_run and not TOOLS.is_dir():
-            parser.error("Initialize the simulator with git submodule update --init --recursive -- ns3")
-        for scene in scenes:
+        for scene in workloads:
             if not args.process_only:
                 execute(simulation(scene, jobs), args.dry_run)
             execute(processing(scene, jobs), args.dry_run)
             execute(themis_summary(scene), args.dry_run)
+        if scenarios:
+            from scripts.fpga.runner import run_fpga
+
+            run_fpga(ROOT, scenarios, args.bitstream or "prebuilt", args.dry_run,
+                     process_only=args.process_only)
     except (ImportError, OSError, ValueError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"run.py: {exc}\n")
 

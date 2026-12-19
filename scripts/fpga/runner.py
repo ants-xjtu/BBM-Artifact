@@ -68,15 +68,26 @@ if {[llength $devices] != 1 || ![string match -nocase xcu50* [get_property PART 
                             f"set trace_debug {str(debug).lower()}", script)
     if count != 1:
         raise ValueError("Unexpected trace_debug setting in hbswitch_dbg.tcl")
-    # run.sh itself accepts even a single CSV. Require every selected probe.
+    return script, probe_files(script, debug)
+
+
+def probe_files(script, debug):
+    """Require every selected probe, including the optional debug capture."""
     probes = {int(i): name for i, name in re.findall(r'set map\((\d+)\) "(\w+)"', script)}
     indices = range(3, 53 if debug else 52)
     if not set(indices).issubset(probes):
         raise ValueError("Incomplete ILA probe map in hbswitch_dbg.tcl")
-    return script, [f"{probes[i]}.csv" for i in indices]
+    return [f"{probes[i]}.csv" for i in indices]
 
 
-def capture(runtime, images, work, decoded, profile):
+def run_script(work, *args):
+    # post-process.sh invokes "python". Use the same environment as run.py.
+    env = os.environ.copy()
+    env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env["PATH"]
+    subprocess.run(["bash", *args], cwd=work, env=env, check=True)
+
+
+def capture(runtime, images, work, profile):
     # Both native scripts use paths relative to cwd. The Tcl also consults
     # [info script], so put a real copy in the private working directory.
     (work / "scripts").mkdir(parents=True)
@@ -85,13 +96,43 @@ def capture(runtime, images, work, decoded, profile):
         (work / name).write_bytes(content)
     script, probes = profile
     (work / "hbswitch_dbg.tcl").write_text(script, encoding="utf-8")
-    # post-process.sh invokes "python". Use the same environment as run.py.
-    env = os.environ.copy()
-    env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env["PATH"]
-    subprocess.run(["bash", "run.sh"], cwd=work, env=env, check=True)
-
+    run_script(work, "run.sh")
     check_files(work / "results/run", probes)
-    subprocess.run(["bash", "post-process.sh", "-o", decoded], cwd=work, env=env, check=True)
+
+
+def saved_run(current):
+    """Only reuse the last published run. A newer directory may be incomplete."""
+    if not current.is_dir():
+        raise FileNotFoundError(f"No saved FPGA run at {current}. Run --case {current.parent.name} first.")
+    run = current.resolve(strict=True)
+    if run.parent != current.parent or not run.name.startswith("run-"):
+        raise ValueError(f"Unexpected FPGA run link: {current} -> {run}")
+    return run
+
+
+def reuse_capture(previous, work, debug):
+    """Keep the new run self-contained without duplicating large raw traces."""
+    script = (previous / "hbswitch_dbg.tcl").read_text(encoding="utf-8")
+    probes = probe_files(script, debug)
+    raw = previous / "results/run"
+    check_files(raw, probes)
+    (work / "scripts").mkdir(parents=True)
+    (work / "hbswitch_dbg.tcl").write_text(script, encoding="utf-8")
+    # Run only the known decoder files, never arbitrary code from a results tree.
+    for name, digest in RUNTIME.items():
+        if name == "post-process.sh" or name.startswith("scripts/"):
+            content = (previous / name).read_bytes()
+            if hashlib.sha256(content).hexdigest() != digest:
+                raise ValueError(f"FPGA decoder checksum mismatch: {previous / name}")
+            (work / name).write_bytes(content)
+    destination = work / "results/run"
+    destination.mkdir(parents=True)
+    for name in probes:
+        (destination / name).hardlink_to(raw / name)
+
+
+def process_capture(work, decoded):
+    run_script(work, "post-process.sh", "-o", decoded)
     check_files(decoded, ("ila_raw.csv", "port.csv", "voq_len.csv", "voq_state.csv",
                           "sram_buffer_usage.csv", "dram_buffer_usage.csv", "tm_dropped_pkts.csv",
                           "sram_voq_len.csv", "dram_voq_len.csv", "dram_total_throughput.csv",
@@ -125,13 +166,19 @@ def result_links(results, case):
     return current, links
 
 
-def run_fpga(root, cases, mode, dry_run=False):
+def run_fpga(root, cases, mode, dry_run=False, *, process_only=False):
     """Resolve only the requested designs, then run every method in each case."""
     results = root / "results"
     source = root / "fpga"
     profiles = set()
     for case in cases:
         for method, variant in VARIANTS[case].items():
+            if process_only:
+                raw = results / "fpga-runs" / case / "current" / method / "results/run"
+                print(f"{case}/{method} (process-only): {raw}", flush=True)
+                if dry_run:
+                    print(f"  bash post-process.sh -o <run>/decoded/{method}")
+                continue
             profiles.add(variant["trace_debug"])
             images = image_dir(root, case, method, mode)
             print(f"{case}/{method} ({mode}): {images}/hb_switch.{{bit,ltx}}", flush=True)
@@ -143,25 +190,34 @@ def run_fpga(root, cases, mode, dry_run=False):
                 check_files(images, PAIR)
     if dry_run:
         return
-    runtime = load_runtime(root)
-    template = runtime.pop("hbswitch_dbg.tcl").decode("utf-8")
-    scripts = {debug: capture_script(template, debug) for debug in profiles}
-    if not shutil.which("vivado"):
-        raise FileNotFoundError("Set up Vivado on PATH before running FPGA experiments")
-
     from ..common.fpga.port_utilization_data import load_port_cycle_data
 
     outputs = {case: result_links(results, case) for case in cases}
+    if process_only:
+        previous = {case: saved_run(current) for case, (current, _) in outputs.items()}
+    else:
+        runtime = load_runtime(root)
+        template = runtime.pop("hbswitch_dbg.tcl").decode("utf-8")
+        scripts = {debug: capture_script(template, debug) for debug in profiles}
+        if not shutil.which("vivado"):
+            raise FileNotFoundError("Set up Vivado on PATH before running FPGA experiments")
+
     for case, (current, links) in outputs.items():
         current.parent.mkdir(parents=True, exist_ok=True)
         run = Path(mkdtemp(prefix="run-", dir=current.parent))
         print(f"FPGA run: {run}", flush=True)
         for method, variant in VARIANTS[case].items():
-            print(f"Running {case}/{method}", flush=True)
-            images = image_dir(root, case, method, mode)
-            if mode == "build":
-                build_bitstream(source, variant["commit"], images)
-            capture(runtime, images, run / method, run / "decoded" / method, scripts[variant["trace_debug"]])
+            work = run / method
+            if process_only:
+                print(f"Reprocessing {case}/{method}", flush=True)
+                reuse_capture(previous[case] / method, work, variant["trace_debug"])
+            else:
+                print(f"Running {case}/{method}", flush=True)
+                images = image_dir(root, case, method, mode)
+                if mode == "build":
+                    build_bitstream(source, variant["commit"], images)
+                capture(runtime, images, work, scripts[variant["trace_debug"]])
+            process_capture(work, run / "decoded" / method)
 
         # Reuse the plotter's checks for sample alignment, queue coverage and
         # comparable capture lengths before switching the whole scenario.

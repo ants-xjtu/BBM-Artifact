@@ -40,7 +40,7 @@ In `figures/evaluation/ns3/mawi-trace/`, compare `quick-start-fig14a.pdf` with t
 ### Repository layout
 
 ```text
-run.py            Run ns-3 workloads or FPGA scenarios and process their results
+run.py            Run ns-3 workloads and FPGA scenarios or reprocess saved results
 plot.py           Render selected scenarios as paper panels
 ns3/              Simulator submodule with Ramulator and analysis tools
 ns3/results/      Raw records from local simulations
@@ -100,9 +100,14 @@ reads one subdirectory per workload under `results/appendix/themis-sweep/`.
 
 Pass `--case` once with a single name or `all`. Use `python run.py --list` for the
 three ns-3 workloads and four FPGA scenarios. `python plot.py --list` also
-includes `crosscheck`. In `run.py`, `--case all` alone runs ns-3. Adding
-`--bitstream prebuilt` or `--bitstream build` to `--case all` runs all 15 FPGA
-experiments only. The `-j` and `--process-only` options apply only to ns-3.
+includes `crosscheck`.
+
+**`python run.py --case all` now reprograms the FPGA.** A live run executes the
+three ns-3 workloads followed by all 15 FPGA experiments. The FPGA stage uses
+prebuilt images by default. Use `--bitstream build` to rebuild those images.
+The `-j` option controls only ns-3 jobs (default four) and is unavailable for
+an individual FPGA scenario. Preview both stages with
+`python run.py --case all --dry-run`.
 
 The [figure index](paper/FIGURES.md) links to the reference PDF and plotting script for each experimental panel.
 
@@ -121,10 +126,10 @@ Keep the Python environment active. You need Git, SSH read access to the ns-3 an
 git submodule update --init --recursive -- ns3
 git submodule status --recursive
 (cd ns3 && ./ns3 configure --enable-examples -d optimized --disable-werror)
-python run.py --case all --dry-run
+python run.py --case leaf-spine-ai --dry-run
 ```
 
-Check that `ns3` and `ns3/third-party/ramulator` appear at their recorded revisions. The dry run prints the commands to simulate each workload, summarize its records and extract the Themis rows. It skips execution and traffic input checks.
+Check that `ns3` and `ns3/third-party/ramulator` appear at their recorded revisions. The dry run prints the commands to simulate the AI workload, summarize its records and extract the Themis rows. It skips execution and traffic input checks.
 
 **Before rerunning experiments**, save any records you want to keep. The native scripts can reuse or overwrite them. One local run of the suite used about 54 GiB for raw records and 21 GiB for processed results. Allow extra space for inputs, builds, and temporary files.
 
@@ -165,34 +170,47 @@ Keep the matching `by-load/<load_label>/voq-hit-rate-summary.csv` files. The
 from both types of table into `results/appendix/themis-sweep/<workload>/`. The plotter
 uses those copies to compute worst-port hit rates for Figures 26 and 30.
 
-Use `python run.py --case all` for all three workloads and `python plot.py --case all --reproduce` to plot them. The plotter keeps the Figure 14 y-axis shared between MAWI and SNDlib when `all` is selected. The `-j` option in [run.py](run.py) controls parallel jobs and defaults to four.
-
-### Rebuild summaries from existing runs
-
-With the matching submodules and complete raw records in `ns3/results/`, you
-can skip compilation and traffic preparation. Use this step to regenerate
-missing per-load tables for older backbone runs and refresh the Themis sweep
-copies.
+To run only the three ns-3 workloads, select each by name.
 
 ```bash
-python run.py --case all --process-only -j 4
-python plot.py --case all --reproduce
+for workload in sndlib mawi-trace leaf-spine-ai
+do
+    python run.py --case "$workload" -j 4 || break
+done
 ```
 
-Replace `all` with one ns-3 case to reprocess just that workload. The
-`--process-only` option rebuilds both sets of summaries from `ns3/results/`
-without rerunning the simulator. The summaries in `paper/data/` cannot
-substitute for raw records.
+Use `python plot.py --case all --reproduce` to plot all available results and
+keep the Figure 14 y-axis shared between MAWI and SNDlib.
+
+### Reprocess existing runs
+
+Use `--process-only` with a workload, a scenario or `all`. It skips simulations,
+builds and board access. It takes precedence over `--bitstream`, even when set
+to `build`. Processing `all` requires saved runs for both platforms.
+
+```bash
+python run.py --case sndlib --process-only -j 4
+python run.py --case scenario-1 --process-only
+python run.py --case all --process-only -j 4
+```
+
+For ns-3, the matching submodules and raw records in `ns3/results/` let the
+runner regenerate the workload summaries, per-load tables and Themis copies.
+Archived summaries in `paper/data/` cannot substitute for raw records.
+
+For FPGA, the runner reads raw probe CSVs from
+`results/fpga-runs/scenario-N/current/<method>/results/run/`. The saved decoder
+scripts must match [the recorded checksums](scripts/fpga/runtime.sha256).
+Reprocessing needs no FPGA checkout, bitstreams or Vivado. Each
+new run shares the raw CSVs through hard links, so treat them as read-only.
+The runner switches `current` only after all methods in the scenario pass
+validation. If a saved run is missing, it reports an error and skips board access.
 
 ### Run FPGA experiments
 
 Each scenario runs every method in its [table row](#choose-an-experiment)
-sequentially. Preview the commands without hardware, submodules or bitstreams.
-
-```bash
-python run.py --case scenario-1 --dry-run
-python run.py --case all --bitstream prebuilt --dry-run
-```
+sequentially. Preview one scenario without hardware, submodules or bitstreams
+with `python run.py --case scenario-1 --dry-run`.
 
 **A live run reprograms the FPGA.** Keep the Python environment active, put
 `vivado` on `PATH`, and connect exactly one hardware target with one XCU50
@@ -224,6 +242,15 @@ prebuilt files and the submodule checkout intact.
 
 ```bash
 python run.py --case scenario-1 --bitstream build
+```
+
+To run only the four FPGA scenarios with prebuilt images, select each by name.
+
+```bash
+for scenario in scenario-1 scenario-2 scenario-3 scenario-4
+do
+    python run.py --case "$scenario" || break
+done
 ```
 
 Each run stores raw captures in `<method>/results/run/` and decoded CSVs in
@@ -282,4 +309,4 @@ Dedicated FPGA captures under
 plotter uses the scenario 2 BBM and DT experiments following the same directory
 selection rules.
 
-An explicit case requires its inputs. With `--case all`, missing FPGA scenarios and comparisons are reported and skipped. Incomplete captures can still cause an error. See the [capture file list](paper/README.md#fpga-captures) and [reproducibility notes](paper/README.md#reproducibility-notes).
+An explicit case requires its inputs. With `--case all`, `plot.py` reports and skips missing FPGA scenarios and comparisons. Incomplete captures can still cause an error. See the [capture file list](paper/README.md#fpga-captures) and [reproducibility notes](paper/README.md#reproducibility-notes).
