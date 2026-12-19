@@ -127,7 +127,7 @@ class RunStateTests(unittest.TestCase):
             switches.unlink()
             self.assertFalse(state.valid_outputs(run, "leaf-spine-ai"))
 
-    @unittest.skipUnless(Path("ns3/examples/hybrid-buffer/tools/summarize_motivation_02.py").is_file(),
+    @unittest.skipUnless(Path("ns3/examples/hybrid-buffer/tools/summarize_motivation.py").is_file(),
                          "requires the native ns-3 crosscheck reader")
     def test_record_requires_valid_outputs_and_rejects_stale_or_failed_updates(self):
         run = self.ns3 / "bbm"
