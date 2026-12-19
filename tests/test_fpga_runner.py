@@ -46,7 +46,8 @@ class RunnerTests(unittest.TestCase):
             config = import_module(f"scripts.appendix.fpga-supplement.{case}.config")
             self.assertEqual(list(methods), [m for m, _ in config.PORT_UTILIZATION_CONFIG["methods"]])
             for method, variant in methods.items():
-                self.assertTrue((run.ROOT / "bitstreams" / case / method).is_dir())
+                for source in ("prebuild", "rebuild"):
+                    self.assertTrue((run.ROOT / "bitstreams" / case / method / source).is_dir())
                 self.assertRegex(variant["commit"], r"^[0-9a-f]{40}$")
                 self.assertEqual(variant["trace_debug"], (case, method) not in {
                     ("scenario-1", "dt-2d2s"), ("scenario-4", "bbm")})
@@ -59,25 +60,26 @@ class RunnerTests(unittest.TestCase):
             for case, count in zip(FPGA, (3, 4, 5, 3)):
                 self.assertIn(case, listing.splitlines())
                 plan = self.cli("--case", case, "--dry-run")
-                self.assertEqual(plan.count("(prebuilt)"), count)
+                self.assertEqual(plan.count("/prebuild/hb_switch."), count)
                 self.assertEqual(plan.count(f"bash {self.fpga}/run.sh"), count)
                 self.assertNotIn("make all", plan)
                 self.assertNotIn("ns3/", plan)
             plan = self.cli("--case", "scenario-2", "--method", "bbm", "--dry-run")
-            self.assertEqual(plan.count("(prebuilt)"), 1)
+            self.assertEqual(plan.count("/prebuild/hb_switch."), 1)
             self.assertIn("scenario-2/bbm", plan)
             self.assertNotIn("scenario-2/dt", plan)
-            plan = self.cli("--case", "crosscheck", "--platform", "fpga", "--dry-run")
-            self.assertEqual(plan.count("(prebuilt)"), 2)
+            plan = self.cli("--case", "crosscheck", "--platform", "fpga",
+                            "--fpga-images", "rebuild", "--dry-run")
+            self.assertEqual(plan.count("/rebuild/hb_switch."), 2)
             self.assertIn("scenario-2/dt", plan)
             self.assertNotIn("scenario-2/small_dram", plan)
             self.assertIn("results/appendix/crosscheck/fpga", plan)
             plan = self.cli("--case", "all", "--dry-run")
             self.assertEqual(plan.count("+ ./run-"), 7)
-            self.assertEqual(plan.count("(prebuilt)"), 15)
+            self.assertEqual(plan.count("/prebuild/hb_switch."), 15)
             self.assertEqual(plan.count(f"bash {self.fpga}/run.sh"), 15)
             self.assertEqual(plan.count(f"bash {self.fpga}/post-process.sh"), 15)
-            self.assertIn("bitstreams/scenario-3/route-admin/", plan)
+            self.assertIn("bitstreams/scenario-3/route-admin/prebuild/", plan)
             for command in ("make all", "git checkout", ".build-"):
                 self.assertNotIn(command, plan)
             plan = self.cli("--case", "all", "--process-only", "-j", "2", "--dry-run")
@@ -104,6 +106,9 @@ class RunnerTests(unittest.TestCase):
 
     def test_invalid_selections(self):
         for args in (("--case", "scenario-1", "--method", "unknown"),
+                     ("--case", "fpga", "--fpga-images", "unknown"),
+                     ("--case", "ns3-main", "--fpga-images", "rebuild"),
+                     ("--case", "fpga", "--process-only", "--fpga-images", "rebuild"),
                      ("--case", "all", "-j", "0"),
                      ("--case", "scenario-3", "-j", "3")):
             with self.subTest(args=args):
@@ -116,19 +121,20 @@ class RunnerTests(unittest.TestCase):
                 error = self.cli("--case", "fpga", "--bitstream", mode, "--dry-run", status=2)
                 self.assertIn("unrecognized arguments: --bitstream", error)
 
-    def images(self, case="scenario-1"):
+    def images(self, case="scenario-1", source="prebuild"):
         for method in runner.VARIANTS[case]:
-            folder = self.root / "bitstreams" / case / method
+            folder = self.root / "bitstreams" / case / method / source
             folder.mkdir(parents=True)
             for name in runner.PAIR:
                 (folder / name).write_text(method)
 
     def test_preflight_checks_last_pair_before_first_capture(self):
         self.images()
-        (self.root / "bitstreams/scenario-1/dt-2d2s/hb_switch.ltx").write_bytes(b"")
+        self.images(source="rebuild")
+        (self.root / "bitstreams/scenario-1/dt-2d2s/prebuild/hb_switch.ltx").write_bytes(b"")
         with patch("subprocess.run") as execute:
             error = self.cli("--case", "scenario-1", status=1)
-            self.assertIn("dt-2d2s/hb_switch.ltx", error)
+            self.assertIn("dt-2d2s/prebuild/hb_switch.ltx", error)
             execute.assert_not_called()
         self.assertFalse(self.results.exists())
         self.assertFalse((self.fpga / "results").exists())
@@ -396,8 +402,37 @@ awk -v n="$samples" 'BEGIN {for (i=1; i<=n; i++) print i ",1,1,1,1"}' >> voq_len
             self.assertEqual(json.loads(record.read_text())["mode"], "build")
             self.cli("--case", "scenario-1")
             capture.assert_called_once()
-            self.assertEqual(capture.call_args.args[1], self.root / "bitstreams/scenario-1/bbm")
+            self.assertEqual(capture.call_args.args[1], self.root / "bitstreams/scenario-1/bbm/prebuild")
             self.assertEqual(json.loads(record.read_text())["mode"], "prebuilt")
+
+    def test_image_selection_keeps_reviewer_and_local_captures_separate(self):
+        self.images()
+        self.runtime()
+        args = ("--case", "scenario-1", "--method", "bbm")
+        local = (*args, "--fpga-images", "rebuild")
+        images = self.root / "bitstreams/scenario-1/bbm"
+        record = self.fpga / "results/.runs/scenario-1/.available/bbm/.capture.json"
+        with patch.object(runner, "capture", wraps=runner.capture) as capture:
+            self.cli(*args)
+            self.assertEqual(capture.call_args.args[1], images / "prebuild")
+            metadata = json.loads(record.read_text())
+            self.assertEqual(metadata.pop("image_source"), "prebuild")
+            # A capture saved before the split still works with the reviewer pair.
+            record.write_text(json.dumps(metadata))
+            self.cli(*args)
+            self.assertIn("bbm/rebuild/hb_switch.bit", self.cli(*local, status=1))
+            self.assertEqual(capture.call_count, 1)
+
+            self.images(source="rebuild")
+            self.cli(*local)
+            self.assertEqual(capture.call_args.args[1], images / "rebuild")
+            self.cli(*local)
+            self.cli(*args, "--process-only")
+            self.assertEqual(capture.call_count, 2)
+            self.assertEqual(json.loads(record.read_text())["image_source"], "rebuild")
+            self.cli(*args)
+            self.assertEqual(capture.call_count, 3)
+            self.assertEqual(capture.call_args.args[1], images / "prebuild")
 
     def test_interrupted_initial_capture_resumes_with_missing_methods(self):
         self.images()
@@ -454,8 +489,8 @@ awk -v n="$samples" 'BEGIN {for (i=1; i<=n; i++) print i ",1,1,1,1"}' >> voq_len
             with patch.dict(runner.VARIANTS["scenario-1"]["dt"], commit="a" * 40):
                 collect()
             self.assertEqual(capture.call_count, 6)
-            (self.root / "bitstreams/scenario-1/bbm/hb_switch.ltx").write_text("wrong probes")
-            self.assertIn("bbm (prebuilt)", self.cli("--case", "scenario-1", "--dry-run"))
+            (self.root / "bitstreams/scenario-1/bbm/prebuild/hb_switch.ltx").write_text("wrong probes")
+            self.assertIn("bbm/prebuild/hb_switch.", self.cli("--case", "scenario-1", "--dry-run"))
 
     def test_crosscheck_measures_only_the_pair_and_reuses_it_for_scenario_2(self):
         self.images("scenario-2")

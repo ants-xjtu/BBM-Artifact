@@ -17,7 +17,7 @@ class BitstreamTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.source = self.root / "fpga"
-        self.destination = self.root / "bitstreams/scenario-1/bbm"
+        self.destination = self.root / "bitstreams/scenario-1/bbm/rebuild"
         self.enterContext(patch.object(builder.run, "ROOT", self.root))
 
     def cli(self, *args, status=0):
@@ -39,10 +39,10 @@ class BitstreamTests(unittest.TestCase):
             for case, methods in builder.VARIANTS.items():
                 for method, variant in methods.items():
                     self.assertIn(f"{variant['commit']}: make all -> "
-                                  f"{self.root}/bitstreams/{case}/{method}/hb_switch.{{bit,ltx}}", plan)
+                                  f"{self.root}/bitstreams/{case}/{method}/rebuild/hb_switch.{{bit,ltx}}", plan)
             plan = self.cli("--case", "scenario-3", "--method", "route-admin", "--dry-run")
             self.assertEqual(plan.count("make all"), 1)
-            self.assertIn("scenario-3/route-admin/", plan)
+            self.assertIn("scenario-3/route-admin/rebuild/", plan)
             self.cli("--method", "dt", status=2)
             self.cli("--case", "scenario-2", "--method", "route-admin", status=2)
             execute.assert_not_called()
@@ -91,6 +91,25 @@ class BitstreamTests(unittest.TestCase):
         self.assertEqual({p.name for p in self.destination.iterdir()}, {".gitkeep", *builder.PAIR})
         self.assertEqual(self.git("rev-parse", "HEAD"), failed)
         self.assertEqual(makefile.read_text(), "local edits")
+
+    def test_local_builds_ignore_and_preserve_reviewer_files(self):
+        prebuild = self.destination.parent / "prebuild"
+        prebuild.mkdir(parents=True)
+        for name in builder.PAIR:
+            (prebuild / name).write_text("reviewer " + name)
+        args = ("--case", "scenario-1", "--method", "bbm")
+        pinned = self.revision()
+        with patch.dict(builder.VARIANTS["scenario-1"]["bbm"], commit=pinned), \
+                patch("shutil.which", return_value=True):
+            self.assertIn(f"make all -> {self.destination}/", self.cli(*args, "--dry-run"))
+            self.cli(*args)
+            for name in builder.PAIR:
+                self.assertEqual((self.destination / name).read_text().strip(), pinned)
+                (self.destination / name).write_text("stale")
+            self.cli(*args, "--force")
+        for name in builder.PAIR:
+            self.assertEqual((prebuild / name).read_text(), "reviewer " + name)
+            self.assertEqual((self.destination / name).read_text().strip(), pinned)
 
     def test_missing_later_revision_stops_before_any_build(self):
         methods = {"bbm": {"commit": self.revision()}, "dt": {"commit": "0" * 40}}

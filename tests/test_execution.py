@@ -83,7 +83,7 @@ class ExecutionTests(unittest.TestCase):
                 with self.subTest(case=case, process_only=process_only, dry_run=dry_run):
                     tasks = build_plan(case, GROUPS.get(case, (case,)))
                     args = argparse.Namespace(case=case, process_only=process_only, dry_run=dry_run,
-                                              method=None, force=False, jobs=24)
+                                              method=None, force=False, jobs=24, fpga_images="prebuild")
                     calls = []
 
                     def record(step):

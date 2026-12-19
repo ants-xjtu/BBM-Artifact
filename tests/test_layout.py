@@ -243,7 +243,7 @@ class LayoutTests(unittest.TestCase):
                          [run.RESULTS / layout.THEMIS_SWEEP / w for w in NS3_CASES])
         self.assertEqual(commands[-1][-1], run.RESULTS / layout.CROSSCHECK / "ns3")
         run_fpga.assert_called_once_with(run.ROOT, tuple(FPGA), dry_run=True,
-                                         process_only=True, methods=None, force=False)
+                                         process_only=True, methods=None, force=False, image_source="prebuild")
 
     def test_missing_voq_table_preserves_previous_sweep(self):
         with TemporaryDirectory() as tmp, patch.object(run, "RESULTS", Path(tmp)):

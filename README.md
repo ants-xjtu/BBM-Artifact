@@ -46,7 +46,7 @@ ns3/               Simulator submodule with Ramulator and analysis tools
 ns3/results/       Raw records from local simulations
 fpga/              BBM FPGA implementation submodule
 fpga/results/      Local FPGA captures and decoded CSVs by scenario and method
-bitstreams/        FPGA images and probes produced by build_bitstreams.py
+bitstreams/        Reviewer and locally rebuilt FPGA images and probes
 scripts/           Plotting and summary code grouped by paper section
 scripts/common/    Shared plotting helpers, data readers and FPGA converter
 scripts/execution/ Experiment planning and ns-3 execution
@@ -280,7 +280,7 @@ invokes `fpga/post-process.sh`. If the FPGA checkout is unavailable, the runner
 verifies the saved decoder against [the recorded checksums](scripts/fpga/runtime.sha256)
 before using it. Reprocessing needs no bitstreams or Vivado. It also works
 with captures made from images that an older runner built locally. A live
-run collects those measurements again using the prebuilt images.
+run collects those measurements again using the selected images.
 Treat raw and decoded CSVs as read-only because successive runs can share
 them through hard links.
 
@@ -291,9 +291,22 @@ the original data in place. Missing inputs stop processing.
 
 ### Build FPGA bitstreams
 
-Skip this step if you already have the prebuilt images. To build all 15
-designs, put Git, GNU Make and Vivado with XCU50 support on `PATH`. No
-board is required. Preview the build order with `--dry-run`.
+Each of the 15 [scenario and method combinations](scripts/fpga/variants.json)
+has two directories for matching `hb_switch.bit` and `hb_switch.ltx` files.
+
+```text
+bitstreams/scenario-N/<method>/
+  prebuild/    Files distributed to reviewers
+  rebuild/     Files generated locally by build_bitstreams.py
+```
+
+Keep both files from the same build together. Git ignores the image and
+probe files in both directories. When preparing a reviewer bundle, place
+the selected pairs in `prebuild/` and omit `rebuild/`.
+
+Reviewers with the supplied images can [run FPGA experiments](#run-fpga-experiments)
+directly. To rebuild all 15 designs, put Git, GNU Make and Vivado with
+XCU50 support on `PATH`. No board is required.
 
 ```bash
 git submodule update --init --recursive -- fpga
@@ -302,15 +315,16 @@ python build_bitstreams.py
 ```
 
 The script runs `make all` once per [pinned revision](scripts/fpga/variants.json)
-in a temporary local clone. It saves `hb_switch.bit` and `hb_switch.ltx`
-together in `bitstreams/scenario-N/<method>/` and removes the clone after
+in a temporary local clone. It saves the pair in
+`bitstreams/scenario-N/<method>/rebuild/` and removes the clone after
 each build. Allow space under `bitstreams/` for one Vivado project in
 addition to the finished pairs. The script shares the checkout lock with
 `run.py` and leaves the FPGA submodule on its current branch.
 
 If a build fails, fix the error and rerun the same command. The script
-skips directories with two nonempty files and rebuilds incomplete pairs.
-Use `--force` to replace a complete pair, including after a revision changes.
+skips complete pairs in `rebuild/` and rebuilds incomplete pairs. Use
+`--force` to replace a complete local pair after a revision changes.
+The script leaves `prebuild/` untouched even with `--force`.
 
 ```bash
 python build_bitstreams.py --case scenario-2
@@ -337,14 +351,21 @@ device to the hardware server at `localhost:3121`. Use Bash and initialize the
 git submodule update --init --recursive -- fpga
 ```
 
-**Prebuilt images are required for new captures.** [Build](#build-fpga-bitstreams) or supply a matching
-`hb_switch.bit` and `hb_switch.ltx` from the same build in
-`bitstreams/scenario-N/<method>/`. The repository includes empty directories
-for all 15 combinations. The [variant list](scripts/fpga/variants.json)
-identifies the source revision for each image. The runner checks all required
-pairs before programming the board and never builds bitstreams. You can skip the
-submodule checkout if your bundle includes the [runtime files](scripts/fpga/runtime.sha256)
-under `bitstreams/runtime/`. The runner verifies the whole bundle against the
+**New captures use the reviewer files by default.** Place each supplied
+pair in `bitstreams/scenario-N/<method>/prebuild/`. To use
+[locally built files](#build-fpga-bitstreams), pass `--fpga-images rebuild`.
+The runner checks all required pairs in the selected directories before
+programming the board. It never builds images or falls back to the other
+directory. Switching sources requires fresh captures.
+
+```bash
+python run.py --case scenario-1 --fpga-images rebuild --dry-run
+python run.py --case scenario-1 --fpga-images rebuild
+```
+
+You can skip the submodule checkout if your bundle includes the
+[runtime files](scripts/fpga/runtime.sha256) under `bitstreams/runtime/`.
+The runner verifies the whole bundle against the
 current checksums or the [previous release](scripts/fpga/runtime-legacy.sha256)
 before executing it.
 

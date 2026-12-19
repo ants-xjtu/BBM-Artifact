@@ -127,6 +127,8 @@ def arguments():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     add_case_argument(parser)
     parser.add_argument("--method", help="Run one method in a single FPGA scenario.")
+    parser.add_argument("--fpga-images", choices=runner.IMAGE_SOURCES,
+                        help="Use reviewer images (prebuild, default) or local images (rebuild) for FPGA captures.")
     parser.add_argument("--platform", choices=("ns3", "fpga"), help="Select one side of crosscheck.")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--process-only", action="store_true",
@@ -143,6 +145,10 @@ def arguments():
         parser.error("--method requires a valid method for a single FPGA scenario")
     tasks = build_plan(args.case, scenes, args.method, args.platform)
     platforms = {task.platform for task in tasks}
+    if args.fpga_images is None:
+        args.fpga_images = "prebuild"
+    elif "fpga" not in platforms or args.process_only:
+        parser.error("--fpga-images applies only to live FPGA runs")
     if args.jobs is not None and "ns3" not in platforms:
         parser.error("--jobs applies only to ns-3")
     if args.jobs is None:
@@ -180,7 +186,8 @@ def run_plan(tasks, args):
             cases = tuple(dict.fromkeys(task.scenario for task in batch))
             print(f"[fpga {done + 1}–{done + len(batch)}/{len(tasks)}] {', '.join(cases)}", flush=True)
             runner.run_fpga(ROOT, cases, dry_run=args.dry_run, process_only=args.process_only,
-                            methods=(args.method,) if args.method else None, force=args.force)
+                            methods=(args.method,) if args.method else None, force=args.force,
+                            image_source=args.fpga_images)
             done += len(batch)
             continue
         for task in batch:
@@ -195,7 +202,7 @@ def run_plan(tasks, args):
             else:
                 runner.run_fpga(ROOT, (task.scenario,), dry_run=args.dry_run,
                                 process_only=args.process_only, methods=task.methods,
-                                force=args.force, crosscheck=True)
+                                force=args.force, crosscheck=True, image_source=args.fpga_images)
     if planned:
         action = "to run" if args.dry_run else "run"
         print(f"ns-3: {len(planned)} unique simulations, {pending} {action}, "
