@@ -19,7 +19,7 @@ from scripts.evaluation.ns3 import ai, backbone, themis
 from scripts.execution import ns3
 from scripts.execution.planner import MOTIVATION, build_plan
 from scripts.fpga import runner
-from scripts.layout import ABLATION, CROSSCHECK, NS3_EVALUATION, THEMIS_SWEEP
+from scripts.layout import CROSSCHECK, NS3_EVALUATION, THEMIS_SWEEP
 
 ROOT = Path(__file__).resolve().parent
 RESULTS = ROOT / "results"
@@ -45,11 +45,6 @@ def processing(scene, jobs, *, methods=(), source=None, output=None):
     return [sys.executable, tools / tool, *args, "--output-dir", output]
 
 
-def ablation_summary(scene, source=None, output=None):
-    return [sys.executable, ROOT / "scripts" / ABLATION / "summarize.py",
-            source or RESULTS / NS3_EVALUATION / scene, "--output-dir", output or RESULTS / ABLATION / scene]
-
-
 def themis_summary(scene, source=None):
     return [sys.executable, ROOT / "scripts" / THEMIS_SWEEP / "summarize.py",
             source or RESULTS / NS3_EVALUATION / scene, "--output-dir", RESULTS / THEMIS_SWEEP / scene]
@@ -59,19 +54,18 @@ def execute(command, dry_run):
     ns3.execute(ROOT / "ns3", command, dry_run)
 
 
-def publish_evaluation(stage):
-    """Preflight destinations before replacing any of the staged CSVs."""
-    outputs = {}
-    for table in (stage / "evaluation").rglob("*.csv"):
-        target = RESULTS / table.relative_to(stage)
-        if target.parent.resolve() != RESULTS.resolve() / target.parent.relative_to(RESULTS):
-            raise ValueError(f"Refusing to write through a linked directory: {target.parent}")
-        if target.exists() and not target.is_file():
-            raise ValueError(f"Expected a summary file at {target}")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        outputs[table] = target
-    for table, target in outputs.items():
-        table.replace(target)
+def publish_evaluation(scene, table, dry_run):
+    """Publish only the validated workload summary. Native per-load files stay in staging."""
+    target = RESULTS / NS3_EVALUATION / scene / table.name
+    print(f"  Publish summary at {target}", flush=True)
+    if dry_run:
+        return
+    if target.parent.resolve() != RESULTS.resolve() / NS3_EVALUATION / scene:
+        raise ValueError(f"Refusing to write through a linked directory: {target.parent}")
+    if target.is_symlink() or (target.exists() and not target.is_file()):
+        raise ValueError(f"Expected a regular summary file at {target}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    table.replace(target)
 
 
 def summarize(task, args):
@@ -105,22 +99,18 @@ def summarize(task, args):
         tables = stage / NS3_EVALUATION / scene
         execute(processing(scene, args.jobs, methods=task.methods, source=source, output=tables),
                 args.dry_run)
+        table = tables / ("across-load/bm-summary.csv" if scene in BACKBONE else "ai-workload-summary.csv")
         if not args.dry_run:
             if scene in BACKBONE:
                 hit = (themis.ORIGINAL, backbone.SELECTED_THEMIS) if sweep else ()
-                backbone.read_rows(tables / "across-load/bm-summary.csv", task.methods, hit_methods=hit)
+                backbone.read_rows(table, task.methods, hit_methods=hit)
             else:
-                ai.rows(tables / "ai-workload-summary.csv", task.methods)
+                ai.rows(table, task.methods)
         if sweep:
             # Never overwrite the main tables with a sweep-only policy set.
             execute(themis_summary(scene, tables), args.dry_run)
             return
-        if scene in BACKBONE:
-            execute(ablation_summary(scene, tables, stage / ABLATION / scene), args.dry_run)
-            print(f"  Publish ablation at {RESULTS / ABLATION / scene / 'bm-summary.csv'}", flush=True)
-        print(f"  Publish summaries at {RESULTS / NS3_EVALUATION / scene}", flush=True)
-        if not args.dry_run:
-            publish_evaluation(stage)
+        publish_evaluation(scene, table, args.dry_run)
 
 
 def arguments():

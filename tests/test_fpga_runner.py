@@ -86,8 +86,11 @@ class RunnerTests(unittest.TestCase):
             for command in ("make all", "git checkout", ".build-"):
                 self.assertNotIn(command, plan)
             plan = self.cli("--case", "all", "--process-only", "-j", "2", "--dry-run")
-            self.assertEqual(plan.count("+ "), 12)
-            self.assertEqual(plan.count("evaluation/ablation/summarize.py"), 2)
+            self.assertEqual(plan.count("+ "), 10)
+            self.assertNotIn("evaluation/ablation", plan)
+            for scene in ("mawi-trace", "sndlib"):
+                self.assertIn(f"evaluation/ns3/{scene}/bm-summary.csv", plan)
+            self.assertIn("evaluation/ns3/leaf-spine-ai/ai-workload-summary.csv", plan)
             self.assertIn("--workers 2", plan)
             self.assertEqual(plan.count(f"bash {self.fpga}/post-process.sh"), 17)
             self.assertIn("fpga/results/scenario-4/dt-2d/run", plan)

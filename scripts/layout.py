@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from .cases import FPGA
+from .cases import BACKBONE, FPGA
 
 MOTIVATION = Path("motivation")
 FPGA_EVALUATION = Path("evaluation/fpga")
@@ -80,8 +80,12 @@ def crosscheck_captures(data):
 
 
 def ns3_directory(data, workload, section=NS3_EVALUATION):
-    """Prefer section-specific tables and support older combined workload summaries."""
-    candidates = (data / section / workload, data / NS3_EVALUATION / workload, data / "ns3" / workload)
+    """Figures 14 and 17 share the current main table, even if older exports remain."""
+    main = data / NS3_EVALUATION / workload
+    if workload in BACKBONE and section in (NS3_EVALUATION, ABLATION) and (main / "bm-summary.csv").is_file():
+        return main
+    # The paper archive and earlier runs used separate ablation and across-load tables.
+    candidates = (data / section / workload, main, data / "ns3" / workload)
     if section == ABLATION and (candidates[0] / "bm-summary.csv").is_file():
         return candidates[0]
     summary = "ai-workload-summary.csv" if workload == "leaf-spine-ai" else "across-load/bm-summary.csv"

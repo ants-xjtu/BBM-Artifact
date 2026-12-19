@@ -286,11 +286,12 @@ class ExecutionTests(unittest.TestCase):
                 saved = appendix.read_bytes()
                 run.summarize(main, args)
                 self.assertEqual(saved, appendix.read_bytes())
-                output = run.RESULTS / NS3_EVALUATION / scene / "across-load/bm-summary.csv"
+                output = run.RESULTS / NS3_EVALUATION / scene / "bm-summary.csv"
                 self.assertEqual(len(output.read_text().splitlines()), 57)
                 self.assertEqual(len(saved.splitlines()), 105)
-                self.assertEqual(len((run.RESULTS / "evaluation/ablation/sndlib/bm-summary.csv")
-                                     .read_text().splitlines()), 33)
+                self.assertEqual(list((run.RESULTS / "evaluation").rglob("*.csv")), [output])
+                self.assertFalse((output.parent / "by-load").exists())
+                self.assertFalse((output.parent / "across-load").exists())
                 original = output.read_bytes()
                 run.summarize(sweep, args)
                 self.assertEqual(original, output.read_bytes())

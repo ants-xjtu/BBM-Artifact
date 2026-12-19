@@ -7,6 +7,7 @@ import re
 from shutil import copyfile
 import subprocess
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import call, patch
 
@@ -14,6 +15,9 @@ import plot
 import run
 from scripts import layout
 from scripts.cases import BACKBONE, FPGA, NS3_CASES
+from scripts.evaluation.ablation.summarize import METHODS as ABLATION_METHODS
+from scripts.evaluation.ns3 import backbone
+from scripts.execution.planner import workload_task
 
 
 ARCHIVE = plot.ROOT / "paper/data"
@@ -29,7 +33,9 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(directories, expected)
         for directory in directories:
             with self.subTest(directory=directory):
-                self.assertTrue((plot.ROOT / "results" / directory).is_dir())
+                if directory != layout.ABLATION:
+                    self.assertTrue((plot.ROOT / "results" / directory).is_dir())
+                self.assertTrue((plot.ROOT / "figures" / directory).is_dir())
                 self.assertTrue(callable(plot.plotter(directory).render))
 
     def test_paper_guide_matches_each_case_and_reference_pdf(self):
@@ -169,27 +175,27 @@ class LayoutTests(unittest.TestCase):
                             self.assertTrue(selected)
                             self.assertEqual(list(csv.DictReader(dst)), selected)
 
-    def test_ablation_summaries_select_four_methods_from_each_backbone(self):
+    def test_main_and_ablation_prefer_the_same_flat_summary_over_old_exports(self):
         combined = Path("across-load/bm-summary.csv")
-        methods = {"bbm", "bbm-bandwidth-agnostic", "dt-spill", "dt"}
         with TemporaryDirectory() as tmp, patch.object(run, "RESULTS", Path(tmp)):
             for workload in BACKBONE:
                 with self.subTest(workload=workload):
                     source = run.RESULTS / layout.NS3_EVALUATION / workload
-                    target = run.RESULTS / "evaluation/ablation" / workload
-                    archived = ARCHIVE / "evaluation/ablation" / workload / "bm-summary.csv"
+                    legacy = run.RESULTS / layout.ABLATION / workload
+                    archived = ARCHIVE / layout.NS3_EVALUATION / workload
                     (source / combined).parent.mkdir(parents=True)
-                    copyfile(ARCHIVE / layout.NS3_EVALUATION / workload / combined, source / combined)
-                    # Previous runs stored the ablation rows only in the combined table.
+                    copyfile(archived / combined, source / combined)
                     self.assertEqual(layout.ns3_directory(run.RESULTS, workload, layout.ABLATION), source)
-                    subprocess.run(run.ablation_summary(workload), check=True)
-                    self.assertEqual(layout.ns3_directory(run.RESULTS, workload, layout.ABLATION), target)
-                    self.assertFalse((target / "across-load").exists())
-                    self.assertEqual((target / "bm-summary.csv").read_bytes(), archived.read_bytes())
-                    with (source / combined).open() as src, (target / "bm-summary.csv").open() as dst:
-                        rows = list(csv.DictReader(dst))
-                        self.assertEqual(rows, [r for r in csv.DictReader(src) if r["bm"] in methods])
-                        self.assertEqual(Counter(r["bm"] for r in rows), {bm: 8 for bm in methods})
+                    legacy.mkdir(parents=True)
+                    (legacy / "bm-summary.csv").write_text("stale")
+                    self.assertEqual(layout.ns3_directory(run.RESULTS, workload, layout.ABLATION), legacy)
+                    copyfile(archived / combined, source / "bm-summary.csv")
+                    (source / combined).write_text("stale")
+                    self.assertEqual(layout.ns3_directory(run.RESULTS, workload), source)
+                    self.assertEqual(layout.ns3_directory(run.RESULTS, workload, layout.ABLATION), source)
+                    self.assertEqual(backbone.load_loss(source), backbone.load_loss(archived))
+                    self.assertEqual(backbone.load_loss(source, ABLATION_METHODS),
+                                     backbone.load_loss(ARCHIVE / layout.ABLATION / workload, ABLATION_METHODS))
 
     def test_only_backbone_workloads_plot_ablation_from_dedicated_tables(self):
         with TemporaryDirectory() as tmp, patch.object(plot.plotter(layout.ABLATION), "render") as render, \
@@ -205,18 +211,20 @@ class LayoutTests(unittest.TestCase):
 
     def test_missing_ablation_point_preserves_previous_summary(self):
         with TemporaryDirectory() as tmp, patch.object(run, "RESULTS", Path(tmp)):
-            table = Path("sndlib/bm-summary.csv")
-            source = run.RESULTS / layout.NS3_EVALUATION / "sndlib/across-load/bm-summary.csv"
-            previous = run.RESULTS / layout.ABLATION / table
-            source.parent.mkdir(parents=True)
+            task = workload_task("ns3-main", "sndlib")
+            previous = run.RESULTS / layout.NS3_EVALUATION / "sndlib/bm-summary.csv"
             previous.parent.mkdir(parents=True)
-            archived = (ARCHIVE / layout.ABLATION / table).read_bytes()
-            previous.write_bytes(archived)
-            source.write_bytes(b"".join(archived.splitlines(keepends=True)[:-1]))
-            result = subprocess.run(run.ablation_summary("sndlib"), capture_output=True, text=True)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("missing ablation", result.stderr)
-            self.assertEqual(previous.read_bytes(), archived)
+            previous.write_text("previous")
+
+            def incomplete(command, dry_run):
+                table = command[-1] / "across-load/bm-summary.csv"
+                table.parent.mkdir(parents=True)
+                rows = [f"{bm},{load},OK,0" for bm, load in task.grid() if (bm, load) != ("dt-spill", 20)]
+                table.write_text("bm,load_percent,status,drop_rate\n" + "\n".join(rows))
+
+            with patch.object(run, "execute", incomplete), self.assertRaisesRegex(ValueError, "missing dt-spill"):
+                run.summarize(task, SimpleNamespace(dry_run=False, jobs=2))
+            self.assertEqual(previous.read_text(), "previous")
 
     def test_shared_fpga_queues(self):
         for case in ("scenario-2", "scenario-3"):
@@ -235,14 +243,14 @@ class LayoutTests(unittest.TestCase):
         commands = [args[0] for args, kwargs in execute.call_args_list]
         self.assertTrue(all(args[1] for args, kwargs in execute.call_args_list))
         self.assertEqual([cmd[1].name for cmd in commands], [
-            "process_backbone_summary_data.py", "summarize.py",
-            "process_backbone_summary_data.py", "summarize.py",
+            "process_backbone_summary_data.py",
+            "process_backbone_summary_data.py",
             "summarize_leaf_spine_ai_workload.py",
             "process_backbone_summary_data.py", "summarize.py",
             "process_backbone_summary_data.py", "summarize.py",
             "summarize_leaf_spine_ai_workload.py", "summarize.py", "summarize.py",
         ])
-        self.assertEqual([cmd[-1] for cmd in commands[6:11:2]],
+        self.assertEqual([cmd[-1] for cmd in commands[4:9:2]],
                          [run.RESULTS / layout.THEMIS_SWEEP / w for w in NS3_CASES])
         self.assertEqual(commands[-1][-1], run.RESULTS / layout.CROSSCHECK / "ns3")
         shared = dict(dry_run=True, process_only=True, force=False, image_source="prebuild")

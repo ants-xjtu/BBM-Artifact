@@ -80,8 +80,13 @@ def read_rows(path: Path, methods, *, hit_methods=()):
 
 
 def load_loss(data: Path, methods=METHODS) -> dict[str, list[float]]:
-    """Load packet-loss curves from one backbone workload directory."""
-    return loss_curves(Path(data) / "across-load/bm-summary.csv", methods)
+    """Read a flat workload summary or the archived across-load layout."""
+    data = Path(data)
+    table = data / "bm-summary.csv"
+    legacy = data / "across-load/bm-summary.csv"
+    if not table.is_file() and legacy.is_file():
+        table = legacy
+    return loss_curves(table, methods)
 
 
 def loss_curves(path: Path, methods) -> dict[str, list[float]]:
