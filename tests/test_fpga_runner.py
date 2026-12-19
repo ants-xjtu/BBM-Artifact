@@ -1,6 +1,6 @@
 """Exercise the scenario CLI and the native FPGA script interface without hardware."""
 
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 import hashlib
 from importlib import import_module
 from io import StringIO
@@ -72,7 +72,8 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(plan.count("make all"), 15)
             self.assertEqual(plan.count("bash post-process.sh"), 15)
             self.assertIn("scenario_3_route_admin", plan)
-            self.assertIn("bitstreams/scenario-4/dt-2d/build/", plan)
+            self.assertEqual(plan.count("<temporary-checkout>/fpga/"), 15)
+            self.assertNotIn("bitstreams/", plan)
             plan = self.cli("--case", "all", "--process-only", "--bitstream", "build",
                             "-j", "2", "--dry-run")
             self.assertEqual(plan.count("+ "), 6)
@@ -258,25 +259,40 @@ awk 'BEGIN {for (i=1; i<=40000; i++) print i ",1,1,1,1"}' >> voq_len.csv
         self.assertNotEqual(current.resolve(), original)
         self.assertTrue((original / "decoded/bbm/port.csv").is_file())
 
-    def test_build_uses_all_pinned_commits_and_preserves_prebuilt_images(self):
+    def test_build_discards_each_pair_and_preserves_prebuilt_images(self):
         self.images()
         self.runtime()
+        builds = self.root / "builds"
+        builds.mkdir()
+        methods = {v["commit"]: m for m, v in runner.VARIANTS["scenario-1"].items()}
 
-        def build(source, commit, destination):
+        @contextmanager
+        def build(source, commit):
             self.assertEqual(source, self.root / "fpga")
-            self.assertEqual(destination.name, "build")
-            method = destination.parent.name
-            self.assertEqual(commit, runner.VARIANTS["scenario-1"][method]["commit"])
-            destination.mkdir()
-            for name in runner.PAIR:
-                (destination / name).write_text(method)
+            self.assertEqual(list(builds.iterdir()), [])
+            with TemporaryDirectory(dir=builds) as tmp:
+                images = Path(tmp)
+                for name in runner.PAIR:
+                    (images / name).write_text(methods[commit])
+                yield images
 
         sentinel = self.root / "bitstreams/scenario-1/bbm/hb_switch.bit"
         sentinel.write_text("leave prebuilt unchanged")
         with patch.object(runner, "build_bitstream", side_effect=build) as builder:
             self.cli("--case", "scenario-1", "--bitstream", "build")
             self.assertEqual(builder.call_count, 3)
+            self.assertEqual(list(builds.iterdir()), [])
+            with patch.dict(os.environ, FAIL_METHOD="bbm"):
+                error = self.cli("--case", "scenario-1", "--bitstream", "build", status=1)
+                self.assertIn("bbm/results/run/probe_6.csv", error)
+        self.assertEqual(list(builds.iterdir()), [])
+        for directory in (self.results / "fpga-runs/scenario-1").glob("run-*"):
+            for method in methods.values():
+                self.assertFalse((directory / method / "fpga").is_symlink())
+        self.assertFalse(list((self.root / "bitstreams").rglob("build")))
         self.assertEqual(sentinel.read_text(), "leave prebuilt unchanged")
+        self.cli("--case", "scenario-1", "--process-only")
+        self.assertTrue((self.scenario / "bbm/port.csv").is_file())
 
     def test_manual_results_are_protected(self):
         self.images()

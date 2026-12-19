@@ -98,7 +98,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     add_case_argument(parser, RUN_CASES)
     parser.add_argument("--bitstream", choices=("prebuilt", "build"),
-                        help="Use prebuilt FPGA images (default) or rebuild them before capture.")
+                        help="Use prebuilt FPGA images (default) or build temporary images "
+                             "that are discarded after each capture.")
     parser.add_argument("--process-only", action="store_true",
                         help="Process saved ns-3 records and FPGA captures without simulation, "
                              "compilation or board access. Ignores --bitstream.")

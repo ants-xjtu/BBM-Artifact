@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from scripts.fpga.build import build_bitstream
 
@@ -14,10 +15,13 @@ class FpgaBuildTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.source = Path(tmp.name) / "source"
         self.source.mkdir()
-        self.output = Path(tmp.name) / "bitstreams/scenario-1/bbm"
+        self.builds = Path(tmp.name) / "builds"
+        self.builds.mkdir()
+        self.enterContext(patch("tempfile.tempdir", str(self.builds)))
         self.git("init", "-q")
-        self.bit = self.output / "hb_switch.bit"
-        self.ltx = self.output / "hb_switch.ltx"
+
+    def tearDown(self):
+        self.assertEqual(list(self.builds.iterdir()), [])
 
     def git(self, *args):
         return subprocess.check_output(
@@ -34,52 +38,43 @@ class FpgaBuildTests(unittest.TestCase):
         self.git("commit", "-qm", "🧪 test: configure fixture build")
         return self.git("rev-parse", "HEAD")
 
-    def test_pinned_build_preserves_current_checkout_and_replaces_both_outputs(self):
+    def test_pinned_build_is_temporary_and_preserves_current_checkout(self):
         pinned = self.revision()
         current = self.revision("false")
         (self.source / "Makefile").write_text("uncommitted changes")
-        self.output.mkdir(parents=True)
-        self.bit.write_text("previous image")
-        self.ltx.write_text("previous probes")
-        note = self.output / "notes.txt"
-        note.write_text("keep")
-        build_bitstream(self.source, pinned, self.output)
-        self.assertEqual(self.bit.read_text(), "image\n")
-        self.assertEqual(self.ltx.read_text(), "probes\n")
-        self.assertEqual(note.read_text(), "keep")
+        with build_bitstream(self.source, pinned) as images:
+            self.assertIn(self.builds, images.parents)
+            self.assertEqual((images / "hb_switch.bit").read_text(), "image\n")
+            self.assertEqual((images / "hb_switch.ltx").read_text(), "probes\n")
+        self.assertFalse(images.exists())
         self.assertEqual(self.git("rev-parse", "HEAD"), current)
         self.assertEqual((self.source / "Makefile").read_text(), "uncommitted changes")
         self.assertFalse((self.source / "fpga").exists())
 
     def test_unavailable_revision_does_not_start_a_build(self):
-        with self.assertRaisesRegex(ValueError, "full FPGA commit"):
-            build_bitstream(self.source, "HEAD", self.output)
-        with self.assertRaisesRegex(FileNotFoundError, "fetch origin"):
-            build_bitstream(self.source, "0" * 40, self.output)
-        self.assertFalse(self.output.exists())
+        for rev, error, message in (("HEAD", ValueError, "full FPGA commit"),
+                                    ("0" * 40, FileNotFoundError, "fetch origin")):
+            with self.subTest(rev=rev):
+                with self.assertRaisesRegex(error, message), build_bitstream(self.source, rev):
+                    self.fail("Accepted an invalid revision")
 
-    def test_failed_probe_install_rolls_back_image(self):
+    def test_capture_failure_removes_temporary_build(self):
         revision = self.revision()
-        self.ltx.mkdir(parents=True)
-        self.bit.write_text("previous image")
-        with self.assertRaises(IsADirectoryError):
-            build_bitstream(self.source, revision, self.output)
-        self.assertEqual(self.bit.read_text(), "previous image")
-        self.assertTrue(self.ltx.is_dir())
+        with self.assertRaisesRegex(RuntimeError, "capture failed"):
+            with build_bitstream(self.source, revision) as images:
+                self.assertTrue((images / "hb_switch.bit").is_file())
+                raise RuntimeError("capture failed")
+        self.assertFalse(images.exists())
 
-    def test_failed_or_incomplete_build_preserves_the_previous_pair(self):
-        self.output.mkdir(parents=True)
-        self.bit.write_text("previous image")
-        self.ltx.write_text("previous probes")
+    def test_failed_or_incomplete_build_is_removed_before_capture(self):
         for command, error in (("false", subprocess.CalledProcessError),
                                ("true", FileNotFoundError),
-                               ("touch fpga/hb_switch.ltx", FileNotFoundError)):
+                               ("touch fpga/hb_switch.ltx", FileNotFoundError),
+                               ("ln -s hb_switch.bit fpga/hb_switch.ltx", FileNotFoundError)):
             with self.subTest(command=command):
                 revision = self.revision(command)
-                with self.assertRaises(error):
-                    build_bitstream(self.source, revision, self.output)
-                self.assertEqual(self.bit.read_text(), "previous image")
-                self.assertEqual(self.ltx.read_text(), "previous probes")
+                with self.assertRaises(error), build_bitstream(self.source, revision):
+                    self.fail("Accepted an incomplete build")
 
 
 if __name__ == "__main__":

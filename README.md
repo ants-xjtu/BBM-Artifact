@@ -45,7 +45,7 @@ plot.py           Render selected scenarios as paper panels
 ns3/              Simulator submodule with Ramulator and analysis tools
 ns3/results/      Raw records from local simulations
 fpga/             BBM FPGA implementation submodule
-bitstreams/       Prebuilt and locally built FPGA files by scenario and method
+bitstreams/       Prebuilt FPGA files by scenario and method
 scripts/          Plotting and summary code grouped by paper section
 scripts/common/   Shared plotting helpers, data readers and FPGA converter
 scripts/fpga/     FPGA runner and pinned source revisions
@@ -235,10 +235,13 @@ python plot.py --case scenario-1 --reproduce
 ```
 
 **Build from source.** With Git, Make, Vivado and the FPGA submodule available,
-use `--bitstream build` to rebuild and run every method. The runner checks out
-each [pinned revision](scripts/fpga/variants.json) in a fresh local clone and
-saves the pair under `bitstreams/scenario-N/<method>/build/`. This leaves the
-prebuilt files and the submodule checkout intact.
+use `--bitstream build` to rebuild and run every method. The runner builds each
+[pinned revision](scripts/fpga/variants.json) in a temporary clone and uses its
+`.bit` and `.ltx` files directly. It removes the clone and build outputs after
+each capture, including when a build or capture fails. The prebuilt files in
+`bitstreams/`, the submodule checkout and saved measurements stay intact.
+If the system temporary directory has too little space for one Vivado build,
+set `TMPDIR` to a directory on a larger filesystem.
 
 ```bash
 python run.py --case scenario-1 --bitstream build

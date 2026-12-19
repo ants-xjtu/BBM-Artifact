@@ -1,5 +1,6 @@
 """Run each FPGA method serially and publish one complete scenario at a time."""
 
+from contextlib import ExitStack
 import hashlib
 from importlib import import_module
 import json
@@ -18,11 +19,6 @@ VARIANTS = json.loads(Path(__file__).with_name("variants.json").read_text(encodi
 PAIR = ("hb_switch.bit", "hb_switch.ltx")
 RUNTIME = {name: digest for digest, name in
            (line.split() for line in Path(__file__).with_name("runtime.sha256").read_text().splitlines())}
-
-
-def image_dir(root, case, method, mode):
-    directory = root / "bitstreams" / case / method
-    return directory / "build" if mode == "build" else directory
 
 
 def check_files(directory, names):
@@ -180,7 +176,7 @@ def run_fpga(root, cases, mode, dry_run=False, *, process_only=False):
                     print(f"  bash post-process.sh -o <run>/decoded/{method}")
                 continue
             profiles.add(variant["trace_debug"])
-            images = image_dir(root, case, method, mode)
+            images = "<temporary-checkout>/fpga" if mode == "build" else root / "bitstreams" / case / method
             print(f"{case}/{method} ({mode}): {images}/hb_switch.{{bit,ltx}}", flush=True)
             if dry_run:
                 if mode == "build":
@@ -213,10 +209,14 @@ def run_fpga(root, cases, mode, dry_run=False, *, process_only=False):
                 reuse_capture(previous[case] / method, work, variant["trace_debug"])
             else:
                 print(f"Running {case}/{method}", flush=True)
-                images = image_dir(root, case, method, mode)
-                if mode == "build":
-                    build_bitstream(source, variant["commit"], images)
-                capture(runtime, images, work, scripts[variant["trace_debug"]])
+                with ExitStack() as stack:
+                    if mode == "build":
+                        images = stack.enter_context(build_bitstream(source, variant["commit"]))
+                        # Remove the capture link before its temporary target disappears.
+                        stack.callback((work / "fpga").unlink, missing_ok=True)
+                    else:
+                        images = root / "bitstreams" / case / method
+                    capture(runtime, images, work, scripts[variant["trace_debug"]])
             process_capture(work, run / "decoded" / method)
 
         # Reuse the plotter's checks for sample alignment, queue coverage and
