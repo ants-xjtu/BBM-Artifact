@@ -1,9 +1,8 @@
-"""Create compact, section-specific paper inputs from an extracted archive.
+"""Export archived FPGA captures to the experiment directories used by run.py.
 
-The converter keeps every occupancy, drop, queue, state-transition, and
-throughput sample needed by the FPGA plotters. It omits ILA captures and raw
-per-port captures. Pass the archive extraction root and ``paper/data``, or
-select one scenario with --case and pass the directory containing its raw method folders.
+Keep the paper's per-scenario port utilization and sparse queue-state events.
+Pass the archive extraction root and the paper/data output root. For a standalone
+capture, pass --case and the directory containing that scenario's method folders.
 """
 
 from __future__ import annotations
@@ -16,10 +15,12 @@ import shutil
 import numpy as np
 import pandas as pd
 
+from scripts.appendix.crosscheck.config import CROSSCHECK_METHODS
 from scripts.cases import FPGA
 from scripts.common.fpga.data import read_dropped, read_fpga_csv, read_usage
 from scripts.common.fpga.port_utilization_data import load_port_cycle_data
-from scripts.layout import FPGA_EVALUATION, FPGA_SUPPLEMENT, MOTIVATION, fpga_capture_name, fpga_path
+from scripts.fpga.measurements import PORTS, QUEUES, USAGE, signals_for, tables_for
+from scripts.layout import FPGA_SUPPLEMENT, fpga_capture_name
 
 
 PORT_TABLES = {
@@ -30,66 +31,40 @@ PORT_TABLES = {
 }
 
 
-def _aligned(left: pd.DataFrame, right: pd.DataFrame, path: Path) -> None:
-    if not np.array_equal(left.clk.to_numpy(), right.clk.to_numpy()):
-        raise ValueError(f"unaligned counter samples in {path}")
-
-
-def _write_buffer_summary(source: Path, target: Path, *, case: str | None = None) -> None:
-    # Figure 11 uses per-queue occupancy. Preserve aggregate BBM occupancy
-    # when converting older archives that also include it.
-    if case == "scenario-2" and source.name == "bbm":
-        usage_files = ("buffer-summary.csv", "sram_buffer_usage.csv", "dram_buffer_usage.csv",
-                       "sram_usage.csv", "dram_usage.csv")
-        if not any((source / name).is_file() for name in usage_files):
-            return
-    # Preserve sample zero when the archive supplies a complete raw counter set.
+def _read_counters(source: Path) -> dict[str, pd.DataFrame]:
+    # Some decoded captures start at sample one. Prefer the complete raw
+    # counter set for baselines so occupancy and drops both include sample zero.
+    drops = source.name != "bbm"
     raw_drop = source / "total_dropped_pkt.csv"
-    raw = (source.name != "bbm" and raw_drop.is_file()
-           and all((source / f"{m}_usage.csv").is_file() for m in ("sram", "dram")))
-
-    def usage(memory):
-        return read_fpga_csv(source / f"{memory}_usage.csv") if raw else read_usage(source, memory)
-
-    sram = usage("sram")
-    dram = usage("dram")
-    _aligned(sram, dram, source)
-    result = pd.DataFrame({
-        "sample": sram.clk.to_numpy(dtype=np.int64),
-        "sram_cells": sram.out.to_numpy(dtype=np.int64),
-        "dram_cells": dram.out.to_numpy(dtype=np.int64),
-    })
-    if source.name != "bbm" and (case != "scenario-1" or raw or (source / "tm_dropped_pkts.csv").is_file()):
-        if raw:
-            dropped = read_fpga_csv(raw_drop).rename(columns={"out": "n_dropped"})
-        else:
-            dropped = read_dropped(source)
-        _aligned(sram, dropped, source)
-        result["dropped_packets"] = dropped.n_dropped.to_numpy(dtype=np.int64)
-    result.to_csv(target / "buffer-summary.csv", index=False)
-
-
-def _write_bbm_queues(source: Path, target: Path, ports: tuple[int, ...]) -> None:
+    raw = drops and raw_drop.is_file() and all(
+        (source / f"{memory}_usage.csv").is_file() for memory in ("sram", "dram")
+    )
+    counters = {}
     for memory in ("sram", "dram"):
-        path = source / f"{memory}_voq_len.csv"
-        if not path.is_file():
-            continue
-        frame = pd.read_csv(path, low_memory=False)
-        columns = ["Sample in Buffer", *(f"{memory}_voq_len_{port}" for port in ports)]
-        missing = [column for column in columns if column not in frame]
-        if missing:
-            raise ValueError(f"{path} lacks columns: {', '.join(missing)}")
-        samples = pd.to_numeric(frame["Sample in Buffer"], errors="raise").to_numpy()
-        if not len(samples) or not np.all(np.diff(samples) == 1):
-            raise ValueError(f"{path} samples are not consecutive")
-        target.mkdir(parents=True, exist_ok=True)
-        frame.loc[:, columns].to_csv(target / path.name, index=False)
+        frame = read_fpga_csv(source / f"{memory}_usage.csv") if raw else read_usage(source, memory)
+        counters[f"{memory}_buffer_usage.csv"] = frame[["clk", "out"]].rename(
+            columns={"clk": "Sample in Buffer", "out": f"{memory}_usage"})
+    if drops:
+        frame = read_fpga_csv(raw_drop) if raw else read_dropped(source)
+        column = "out" if raw else "n_dropped"
+        counters["tm_dropped_pkts.csv"] = frame[["clk", column]].rename(
+            columns={"clk": "Sample in Buffer", column: "total_dropped_pkt"})
+    samples = counters[USAGE[0]]["Sample in Buffer"]
+    if not all(table["Sample in Buffer"].equals(samples) for table in counters.values()):
+        raise ValueError(f"unaligned counter samples in {source}")
+    return counters
+
+
+def _read_samples(path: Path, signals: tuple[str, ...]) -> pd.DataFrame:
+    columns = ["Sample in Buffer", *signals]
+    frame = pd.read_csv(path, usecols=columns, dtype="int64")
+    if frame.empty or not np.all(np.diff(frame["Sample in Buffer"]) == 1):
+        raise ValueError(f"{path} samples are not consecutive")
+    return frame[columns]
 
 
 def _write_state_events(source: Path, target: Path) -> None:
     path = source / "voq_state.csv"
-    if not path.is_file():
-        return
     frame = pd.read_csv(path, low_memory=False)
     states = [column for column in frame if column.startswith("voq_state_")]
     if not states:
@@ -116,32 +91,40 @@ def _capture_ports(source: Path, case: str) -> pd.DataFrame:
 
 
 def _write_scenario(source: Path, output: Path, case: str, ports: pd.DataFrame) -> None:
-    motivation_target = output / fpga_path(MOTIVATION, case)
-    evaluation_target = output / fpga_path(FPGA_EVALUATION, case) / "bbm"
-    supplement_target = output / fpga_path(FPGA_SUPPLEMENT, case)
-    methods = {path.name: path for path in source.iterdir() if path.is_dir() and path.name != ".decoder"}
-    if set(ports.method) != set(methods):
+    methods = {path.name for path in source.iterdir() if path.is_dir() and path.name != ".decoder"}
+    if set(ports.method) != methods:
         raise ValueError(f"Figure 31 methods do not match {source}")
-    supplement_target.mkdir(parents=True, exist_ok=True)
-    ports.to_csv(supplement_target / "port-utilization.tsv", sep="\t", index=False)
-    for name, rows in ports.groupby("method"):
-        method = methods[name]
-        target = evaluation_target if name == "bbm" else motivation_target / name
-        target.mkdir(parents=True, exist_ok=True)
-        _write_buffer_summary(method, target, case=case)
-        for throughput in method.glob("dram_*_throughput.csv"):
-            if name == "bbm" and throughput.name == "dram_total_throughput.csv":
+    supplement = output / FPGA_SUPPLEMENT / case
+    supplement.mkdir(parents=True, exist_ok=True)
+    ports.to_csv(supplement / "port-utilization.tsv", sep="\t", index=False)
+    for method in sorted(methods):
+        capture = source / method
+        tables = tables_for(case, method, "fpga")
+        # The archived comparison uses the same BBM and DT captures as
+        # Scenario 2. Give those plots their own copy in the current layout.
+        if case == "scenario-2" and method in CROSSCHECK_METHODS:
+            tables.update(tables_for(case, method, "crosscheck"))
+        counters = _read_counters(capture)
+        for directory, names in tables.items():
+            names = tuple(name for name in names if name not in PORTS)
+            if not names:
                 continue
-            shutil.copyfile(throughput, target / throughput.name)
-        if name != "bbm":
-            _write_state_events(method, target)
-        else:
-            queue_target = supplement_target / "bbm"
-            _write_bbm_queues(method, queue_target, tuple(rows.output_port.astype(int)))
-            # Figures 11 and 12 also use the DRAM queue trace.
-            queue = queue_target / "dram_voq_len.csv"
-            if case in ("scenario-2", "scenario-3") and (method / queue.name).is_file():
-                shutil.copyfile(queue, evaluation_target / queue.name)
+            target = output / directory
+            target.mkdir(parents=True, exist_ok=True)
+            # Preserve the additional Scenario 1 baseline measurements,
+            # including the cumulative drop counts reported in the paper.
+            if case == "scenario-1" and method != "bbm" and USAGE[0] in names:
+                names = (*names, "tm_dropped_pkts.csv", "dram_read_throughput.csv")
+            for name in names:
+                if name in counters:
+                    counters[name].to_csv(target / name, index=False)
+                elif name == "voq_state.csv":
+                    _write_state_events(capture, target)
+                elif name in QUEUES:
+                    signals = signals_for(case, method, {directory: (name,)})
+                    _read_samples(capture / name, signals).to_csv(target / name, index=False)
+                else:
+                    shutil.copyfile(capture / name, target / name)
 
 
 def summarize(source: Path, output: Path, *, case: str | None = None) -> None:

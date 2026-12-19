@@ -1,6 +1,5 @@
 """Queue migration annotations shared by the pathological and reactive scenarios."""
 
-from pathlib import Path
 import warnings
 
 import numpy as np
@@ -11,15 +10,10 @@ from scripts.common.fpga.queue_events import migration_time_us
 from scripts.common.plotting import tex_line_metrics
 
 
-PAPER_CAPTURES = Path(__file__).resolve().parents[2] / "paper/data/motivation"
-
-
 def migration_point(data, paper_time_us):
-    """Use the paper's annotation time for archived plots and VOQ events for new runs."""
+    """Infer migration time from the queue states in either data tree."""
     capture = data["bm_logdir"].resolve()
-    if capture.is_relative_to(PAPER_CAPTURES):
-        time_us = paper_time_us
-    elif (capture / "voq_state.csv").is_file():
+    if (capture / "voq_state.csv").is_file():
         time_us = migration_time_us(capture)
     else:
         warnings.warn(

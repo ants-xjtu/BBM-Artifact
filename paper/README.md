@@ -35,3 +35,26 @@ Figure numbers link to reference PDFs. Descriptions link to plotting scripts.
 | `ns3-main` | ns-3 evaluation and ablation | 14–17 |
 | `themis-sweep` | Themis sweep across all workloads | 26–30 |
 | `all` | Main paper and appendix | 3–7, 10–17, 24–34 |
+
+## Reference data
+
+[`paper/data/`](data/) follows the [output layout of `run.py`](../README.md#4-plot-and-verify-the-results).
+Use `--quick-start` for the archived measurements and `--reproduce` for a
+local run in `results/`.
+
+- MAWI and SNDlib each have one `bm-summary.csv` per section. The ablation
+  tables are copies of the main tables. The Themis sweep includes
+  `worst_port_sram_hit_rate` computed from the original per-port counters.
+  For Figures 26 and 30, the paper counts SRAM and DRAM dequeues separately
+  and uses `SRAM / (SRAM + DRAM)`. The current simulator includes DRAM
+  dequeues in the Themis SRAM counter and uses `1 - DRAM / SRAM`.
+- FPGA buffer occupancy and drop counters use separate CSVs per method.
+  Scenario 1 also retains the two baselines' read throughput and drop counts.
+  The archived `voq_state.csv` files record the initial state and transitions.
+- Figure 31 reads one `port-utilization.tsv` per archived scenario. These
+  percentages cannot recover the per-cycle port and queue traces used by
+  a local run. Figure 31(a) uses the same DT captures as Figures 3 and 4,
+  so its port utilization differs slightly from the reference PDF.
+- Figures 24 and 25 read [their own FPGA tables](data/appendix/crosscheck/fpga/).
+  The archived tables come from Scenario 2. A new run captures BBM and DT
+  independently for this comparison.

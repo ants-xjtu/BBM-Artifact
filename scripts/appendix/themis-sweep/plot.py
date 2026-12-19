@@ -28,7 +28,7 @@ def _read_backbone(data: Path):
                 for load in backbone.LOADS]
 
     if legacy:
-        # The paper archive and older runs have separate per-load VOQ tables.
+        # Older runs have separate per-load VOQ tables.
         worst = _worst_port_curves(selected, data / "by-load")
     else:
         worst = {bm: curve(bm, "worst_port_sram_hit_rate") for bm in HIT_METHODS}

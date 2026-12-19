@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from .cases import BACKBONE, FPGA
+from .cases import BACKBONE
 
 MOTIVATION = Path("motivation")
 FPGA_EVALUATION = Path("evaluation/fpga")
@@ -28,23 +28,8 @@ def has_capture(directory):
 
 
 def fpga_directory(data, case, section=MOTIVATION):
-    """Read local plot inputs from the selected section, independently of raw captures."""
-    if data.name == "results":
-        return data / fpga_path(section, case)
-    native = fpga_capture_name(case)
-    # Git leaves untracked measurements in the old directories after an update.
-    legacy = f"case-{case.removeprefix('scenario-')}"
-    candidates = (
-        data / fpga_path(section, case),
-        data / section / legacy,
-        data / fpga_path(MOTIVATION, case),
-        data / MOTIVATION / legacy,
-        data / "fpga" / native.replace("_", "-"),
-        data / "fpga" / FPGA[case],
-        data / "fpga" / native,
-        data / "fpga-results" / native,
-    )
-    return next((path for path in candidates if has_capture(path)), candidates[0])
+    """Use the same section and scenario for archived and live measurements."""
+    return data / fpga_path(section, case)
 
 
 def crosscheck_directory(data):
@@ -57,7 +42,7 @@ def crosscheck_directory(data):
 
 
 def crosscheck_captures(data):
-    """Local runs require independent captures. The paper archive predates that split."""
+    """Read both methods from the comparison's own directory."""
     dedicated = crosscheck_directory(data) / "fpga"
     if data.name == "results":
         # Only the CSVs being read matter. An unused legacy pointer can remain after an upgrade.
@@ -65,17 +50,14 @@ def crosscheck_captures(data):
         if any(p.is_symlink() and p.resolve().is_relative_to(shared) for p in dedicated.glob("*/*.csv")):
             raise FileNotFoundError("Move the old Scenario 2 CSV links aside, then run "
                                     "python run.py --case crosscheck --platform fpga.")
-    if data.name == "results" or has_capture(dedicated):
-        return {method: dedicated / method for method in ("bbm", "dt")}
-    return {
-        "bbm": fpga_directory(data, "scenario-2", FPGA_EVALUATION) / "bbm",
-        "dt": fpga_directory(data, "scenario-2") / "dt",
-    }
+    return {method: dedicated / method for method in ("bbm", "dt")}
 
 
 def ns3_directory(data, workload, section=NS3_EVALUATION):
-    """Prefer the requested section, with main-table fallbacks for older runs."""
+    """Only older local runs may need a table from another section."""
     selected = data / section / workload
+    if data.name != "results":
+        return selected
     main = data / NS3_EVALUATION / workload
     if workload in BACKBONE:
         if (selected / "bm-summary.csv").is_file():

@@ -83,7 +83,7 @@ def read_rows(path: Path, methods, *, hit_methods=(), legacy_hits=False):
 
 
 def load_loss(data: Path, methods=METHODS) -> dict[str, list[float]]:
-    """Read a flat workload summary or the archived across-load layout."""
+    """Read a flat workload summary or an older run's across-load layout."""
     data = Path(data)
     table = data / "bm-summary.csv"
     legacy = data / "across-load/bm-summary.csv"

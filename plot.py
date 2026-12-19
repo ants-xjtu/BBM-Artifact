@@ -229,7 +229,8 @@ def main():
         parser.error(f"Refusing to write PDFs to protected directory {output}")
     try:
         selection = {"case": args.case} if args.case in ("ns3-main", "themis-sweep", "main") else {}
-        scenes = tuple(available_cases(cases, data, skip_missing=args.case == "all"))
+        # A published archive must cover every requested case, even for --case all.
+        scenes = tuple(available_cases(cases, data, skip_missing=args.case == "all" and not args.quick_start))
         publish(scenes, data, output, mode, **selection)
     except (OSError, ValueError, ImportError) as exc:
         parser.exit(1, f"plot.py: {exc}\n")
