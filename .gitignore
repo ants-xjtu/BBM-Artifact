@@ -9,6 +9,7 @@ __pycache__/
 !/results/**/.gitkeep
 /bitstreams/**/*.bit
 /bitstreams/**/*.ltx
+/bitstreams/**/.build-*/
 /bitstreams/runtime/
 /hybrid-buffer-paper-figures-and-scripts.zip
 /hybrid-buffer-figure-data.zip

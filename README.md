@@ -46,7 +46,7 @@ ns3/               Simulator submodule with Ramulator and analysis tools
 ns3/results/       Raw records from local simulations
 fpga/              BBM FPGA implementation submodule
 fpga/results/      Local FPGA captures and decoded CSVs by scenario and method
-bitstreams/        Prebuilt FPGA files by scenario and method
+bitstreams/        FPGA images and probes produced by build_bitstreams.py
 scripts/           Plotting and summary code grouped by paper section
 scripts/common/    Shared plotting helpers, data readers and FPGA converter
 scripts/execution/ Experiment planning and ns-3 execution
@@ -289,6 +289,34 @@ For an older run, `--process-only` can also read
 scenario is absent. It writes the new results under `fpga/results/` and leaves
 the original data in place. Missing inputs stop processing.
 
+### Build FPGA bitstreams
+
+Skip this step if you already have the prebuilt images. To build all 15
+designs, put Git, GNU Make and Vivado with XCU50 support on `PATH`. No
+board is required. Preview the build order with `--dry-run`.
+
+```bash
+git submodule update --init --recursive -- fpga
+python build_bitstreams.py --dry-run
+python build_bitstreams.py
+```
+
+The script runs `make all` once per [pinned revision](scripts/fpga/variants.json)
+in a temporary local clone. It saves `hb_switch.bit` and `hb_switch.ltx`
+together in `bitstreams/scenario-N/<method>/` and removes the clone after
+each build. Allow space under `bitstreams/` for one Vivado project in
+addition to the finished pairs. The script shares the checkout lock with
+`run.py` and leaves the FPGA submodule on its current branch.
+
+If a build fails, fix the error and rerun the same command. The script
+skips directories with two nonempty files and rebuilds incomplete pairs.
+Use `--force` to replace a complete pair, including after a revision changes.
+
+```bash
+python build_bitstreams.py --case scenario-2
+python build_bitstreams.py --case scenario-3 --method route-admin --force
+```
+
 ### Run FPGA experiments
 
 Each scenario selects all methods in its [table row](#choose-an-experiment).
@@ -309,7 +337,7 @@ device to the hardware server at `localhost:3121`. Use Bash and initialize the
 git submodule update --init --recursive -- fpga
 ```
 
-**Prebuilt images are required for new captures.** Supply a matching
+**Prebuilt images are required for new captures.** [Build](#build-fpga-bitstreams) or supply a matching
 `hb_switch.bit` and `hb_switch.ltx` from the same build in
 `bitstreams/scenario-N/<method>/`. The repository includes empty directories
 for all 15 combinations. The [variant list](scripts/fpga/variants.json)
