@@ -1,4 +1,4 @@
-"""Run the native FPGA scripts in a separate output directory for each method."""
+"""Collect raw FPGA probes and send each plotter its selected native CSVs."""
 
 import hashlib
 import json
@@ -11,7 +11,7 @@ import sys
 
 from ..appendix.crosscheck.config import CROSSCHECK_METHODS
 from ..layout import CROSSCHECK
-from .measurements import decoded_files, signals_for
+from .measurements import signals_for, tables_for
 
 VARIANTS = json.loads(Path(__file__).with_name("variants.json").read_text(encoding="utf-8"))
 IMAGE_SOURCES = ("prebuild", "rebuild")
@@ -40,16 +40,18 @@ def runtime_directory(root, dry_run):
     return bundled
 
 
-def check_output(directory):
+def check_output(raw, outputs):
     # Old checkouts can contain links to historical captures, including individual CSVs.
-    for path in (directory, directory / "run"):
+    for path in (raw, *outputs):
         if path.resolve() != path or (path.exists() and not path.is_dir()):
             raise ValueError(f"Expected a regular FPGA output directory: {path}")
-        for table in path.glob("*.csv"):
-            if table.is_symlink() or not table.is_file():
+    for directory, names in outputs.items():
+        for name in names:
+            table = directory / name
+            if table.is_symlink() or (table.exists() and not table.is_file()):
                 raise ValueError(f"Expected a regular FPGA output file: {table}")
-    if not (directory / "run").is_dir() and any(directory.glob("*.csv")):
-        raise ValueError(f"Move the existing FPGA exports aside before capturing in {directory}")
+            if table.exists() and not raw.is_dir() and not (directory / "run").is_dir():
+                raise ValueError(f"Move the existing FPGA exports aside before capturing in {directory}")
 
 
 def run_script(runtime, dry_run, script, *args):
@@ -78,21 +80,27 @@ def run_fpga(root, cases, *, dry_run=False, process_only=False, methods=None,
     runtime = runtime_directory(root, dry_run)
     jobs = []
     for case in cases:
-        directory = (root / "results" / CROSSCHECK / "fpga" if crosscheck
-                     else root / "fpga/results" / case)
+        directory = root / "fpga/results" / ("crosscheck" if crosscheck else case)
         for method in methods or VARIANTS[case]:
             if method not in VARIANTS[case]:
                 raise ValueError(f"Unknown FPGA method for {case}: {method}")
-            output = directory / method
+            raw = directory / method / "run"
+            if crosscheck and process_only and not raw.exists():
+                # Previously the comparison stored its raw probes beside the decoded tables.
+                legacy = root / "results" / CROSSCHECK / "fpga" / method / "run"
+                if legacy.is_dir():
+                    raw = legacy
             images = root / "bitstreams" / case / method / image_source
-            signals = signals_for(case, method, scope)
+            tables = tables_for(case, method, scope)
+            signals = signals_for(case, method, tables)
+            outputs = {root / "results" / path: names for path, names in tables.items()}
             if not dry_run:
-                check_output(output)
+                check_output(raw, outputs)
                 if process_only:
-                    check_files(output / "run", (f"{signal}.csv" for signal in signals))
+                    check_files(raw, (f"{signal}.csv" for signal in signals))
                 else:
                     check_files(images, PAIR)
-            jobs.append((images, output, signals))
+            jobs.append((images, raw, signals, outputs))
 
     if not dry_run:
         if not (runtime / "post-process.sh").is_file():
@@ -103,14 +111,17 @@ def run_fpga(root, cases, *, dry_run=False, process_only=False, methods=None,
             if not shutil.which("vivado"):
                 raise FileNotFoundError("Set up Vivado on PATH before running FPGA experiments")
 
-    count = 0 if process_only else sum(len(signals) for _, _, signals in jobs)
+    count = 0 if process_only else sum(len(signals) for _, _, signals, _ in jobs)
     print(f"FPGA: {count} ILA captures required.", flush=True)
-    for images, output, signals in jobs:
+    for images, raw, signals, outputs in jobs:
         if stop is not None and stop.is_set():
             return
-        raw = output / "run"
         if not process_only:
             run_script(runtime, dry_run, "run.sh", "-o", raw, "--image-dir", images, *signals)
-        run_script(runtime, dry_run, "post-process.sh", "-i", raw, "-o", output)
+        args = ["-i", raw]
+        for directory, names in outputs.items():
+            args.extend(["-o", directory, "-f", ",".join(names)])
+        run_script(runtime, dry_run, "post-process.sh", *args)
         if not dry_run:
-            check_files(output, decoded_files(signals))
+            for directory, names in outputs.items():
+                check_files(directory, names)

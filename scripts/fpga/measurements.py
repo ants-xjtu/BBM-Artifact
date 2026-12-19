@@ -1,60 +1,60 @@
-"""Map the FPGA figures to native ILA signal names and decoded tables."""
+"""Select native FPGA CSVs by figure and derive the ILA probes they require."""
 
 from importlib import import_module
 
-USAGE = ("sram_usage", "dram_usage")
-# Both read and write rates come from the same packed ILA signal.
-COMPARISON_SIGNALS = (*USAGE, "buffer_throughput")
+from ..layout import CROSSCHECK, FPGA_EVALUATION, FPGA_SUPPLEMENT, MOTIVATION
+
+USAGE = ("sram_buffer_usage.csv", "dram_buffer_usage.csv")
+BANDWIDTH = ("dram_read_throughput.csv", "dram_write_throughput.csv")
+PORTS = ("port.csv", "port_throughput.csv", "voq_len.csv")
+QUEUES = ("sram_voq_len.csv", "dram_voq_len.csv")
+
+# Figures 3–7. The first scenario infers reads from total requests minus writes.
+BASELINES = {
+    "scenario-1": (*USAGE, "dram_write_throughput.csv", "dram_total_throughput.csv", "voq_state.csv"),
+    "scenario-2": (*USAGE, "tm_dropped_pkts.csv"),
+    "scenario-3": (*USAGE, "tm_dropped_pkts.csv"),
+    "scenario-4": (*USAGE, "tm_dropped_pkts.csv", "voq_state.csv"),
+}
+# Figures 10–13. Figures 11 and 12 also use the queue trace shown in the appendix.
+BBM = {
+    "scenario-1": (*USAGE, *BANDWIDTH),
+    "scenario-2": (*BANDWIDTH, "dram_voq_len.csv"),
+    "scenario-3": (*USAGE, "dram_write_throughput.csv", "dram_voq_len.csv"),
+    "scenario-4": (*USAGE, *BANDWIDTH),
+}
 
 
-def port_config(case):
-    return import_module(f"scripts.appendix.fpga-supplement.{case}.config").PORT_UTILIZATION_CONFIG
-
-
-def signals_for(case, method, scope):
-    """Return one selector per board capture, in a stable order."""
+def tables_for(case, method, scope):
+    """Group the requested CSVs by destination relative to the artifact's results/."""
     if scope == "crosscheck":
-        return COMPARISON_SIGNALS
-
-    ports = port_config(case)["active_ports"]
-    bbm = method == "bbm"
-    # Figures 3–7 and 10–13. Figure 11 uses per-queue DRAM occupancy only.
-    signals = [] if bbm and case == "scenario-2" else list(USAGE)
-    if not bbm and case != "scenario-1":
-        signals.append("total_dropped_pkt")
-    if bbm or case == "scenario-1":
-        signals.append("buffer_throughput")
-    if bbm and case in ("scenario-2", "scenario-3"):
-        signals.extend(f"dram_voq_len_{p}" for p in ports)
-    if not bbm and case in ("scenario-1", "scenario-4"):
-        # Migration time is the latest of the queues' first transitions. In dt-2d2s,
-        # queues 0 and 1 are pinned to SRAM and never transition.
-        movable = (2, 3) if method == "dt-2d2s" else ports
-        signals.extend(f"voq_state_{p}" for p in movable)
-
+        return {CROSSCHECK / "fpga" / method: (*USAGE, *BANDWIDTH)}
+    if method == "bbm":
+        tables = {FPGA_EVALUATION / case / method: BBM[case]}
+    else:
+        tables = {MOTIVATION / case / method: BASELINES[case]}
     if scope == "fpga":
-        # Figure 31 needs the measured backlog, even where Figures 32–34
-        # also use separate SRAM and DRAM occupancy measurements.
-        signals.extend(("port_tx", "cell_tx"))
-        signals.extend(f"voq_len_{p}" for p in ports)
-        if bbm and case != "scenario-4":
-            for p in ports:
-                signals.extend((f"sram_voq_len_{p}", f"dram_voq_len_{p}"))
-    return tuple(dict.fromkeys(signals))
+        queues = QUEUES if method == "bbm" and case != "scenario-4" else ()
+        tables[FPGA_SUPPLEMENT / case / method] = (*PORTS, *queues)
+    return tables
 
 
-def decoded_files(signals):
-    """The native decoder only emits tables for signals in the merged trace."""
-    names = {"ila_raw.csv"}
-    for signal in signals:
-        if signal == "buffer_throughput":
-            names.update(f"dram_{op}_throughput.csv" for op in ("read", "write", "total"))
-        elif signal in USAGE:
-            names.add(signal.replace("_usage", "_buffer_usage.csv"))
-        elif signal == "total_dropped_pkt":
-            names.add("tm_dropped_pkts.csv")
-        elif signal in ("port_tx", "cell_tx"):
-            names.add("port.csv")
-        elif signal.startswith(("sram_voq_len_", "dram_voq_len_", "voq_len_", "voq_state_")):
-            names.add(signal.rsplit("_", 1)[0] + ".csv")
-    return sorted(names)
+def signals_for(case, method, tables):
+    """Capture each probe once, even when multiple figures share the decoded data."""
+    config = import_module(f"scripts.appendix.fpga-supplement.{case}.config")
+    ports = config.PORT_UTILIZATION_CONFIG["active_ports"]
+    # Queues 0 and 1 of dt-2d2s are pinned to SRAM and never migrate.
+    movable = (2, 3) if method == "dt-2d2s" else ports
+    probes = {
+        "sram_buffer_usage.csv": ("sram_usage",),
+        "dram_buffer_usage.csv": ("dram_usage",),
+        "tm_dropped_pkts.csv": ("total_dropped_pkt",),
+        "voq_state.csv": tuple(f"voq_state_{p}" for p in movable),
+        "port.csv": ("port_tx", "cell_tx"),
+        "port_throughput.csv": ("port_tx", "cell_tx"),
+        **{name: ("buffer_throughput",) for name in (*BANDWIDTH, "dram_total_throughput.csv")},
+        **{f"{key}.csv": tuple(f"{key}_{p}" for p in ports)
+           for key in ("voq_len", "sram_voq_len", "dram_voq_len")},
+    }
+    selected = [probe for names in tables.values() for name in names for probe in probes[name]]
+    return tuple(dict.fromkeys(selected))

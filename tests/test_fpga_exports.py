@@ -10,7 +10,7 @@ import pandas as pd
 
 import plot
 from scripts.common import plotting
-from scripts.common.fpga.data import read_dropped
+from scripts.common.fpga.data import read_dropped, read_usage
 from scripts.common.fpga.renderers import render_bandwidth
 from scripts.common.fpga.summarize import _write_buffer_summary
 from scripts.layout import MOTIVATION
@@ -40,6 +40,12 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(dropped.n_dropped.tolist(), [0, 10, 10])
         _write_buffer_summary(self.dt, self.root)
         self.assertEqual(read_dropped(self.root).dropped_bytes.tolist(), [0, 81920, 81920])
+
+    def test_native_counters_take_precedence_over_an_older_summary(self):
+        (self.dt / "buffer-summary.csv").write_text("stale")
+        self.assertEqual(read_dropped(self.dt).n_dropped.tolist(), [0, 10, 10])
+        for memory in ("sram", "dram"):
+            self.assertEqual(read_usage(self.dt, memory).out.tolist(), [0, 16, 32])
 
     def test_scenario_exports_allow_only_unused_counters_to_be_absent(self):
         (self.dt / "tm_dropped_pkts.csv").unlink()

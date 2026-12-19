@@ -50,10 +50,10 @@ def read_dropped(logdir):
     directory = Path(logdir)
     summary = directory / 'buffer-summary.csv'
     decoded = directory / 'tm_dropped_pkts.csv'
-    if summary.is_file():
-        df = _read_decimal_counter(summary, 'dropped_packets')
-    elif decoded.is_file():
+    if decoded.is_file():
         df = _read_decimal_counter(decoded, 'total_dropped_pkt', 'Sample in Buffer')
+    elif summary.is_file():
+        df = _read_decimal_counter(summary, 'dropped_packets')
     else:
         df = read_fpga_csv(directory / 'total_dropped_pkt.csv')
     df = df.rename(columns={
@@ -68,10 +68,10 @@ def read_usage(logdir, memory):
     directory = Path(logdir)
     summary = directory / 'buffer-summary.csv'
     decoded = directory / f'{memory}_buffer_usage.csv'
-    if summary.is_file():
-        df = _read_decimal_counter(summary, f'{memory}_cells')
-    elif decoded.is_file():
+    if decoded.is_file():
         df = _read_decimal_counter(decoded, f'{memory}_usage', 'Sample in Buffer')
+    elif summary.is_file():
+        df = _read_decimal_counter(summary, f'{memory}_cells')
     else:
         df = read_fpga_csv(directory / f'{memory}_usage.csv')
     df['usage'] = df['out'] * cell_size

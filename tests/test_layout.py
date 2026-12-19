@@ -132,7 +132,7 @@ class LayoutTests(unittest.TestCase):
             for method in ("bbm", "dt"):
                 (native / method / "port.csv").touch()
             for section in layout.FPGA_SECTIONS:
-                self.assertEqual(layout.fpga_directory(data, case, section), native)
+                self.assertEqual(layout.fpga_directory(data, case, section), data / section / case)
             dedicated = data / layout.CROSSCHECK / "fpga"
             self.assertEqual(layout.crosscheck_captures(data),
                              {"bbm": dedicated / "bbm", "dt": dedicated / "dt"})

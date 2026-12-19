@@ -95,15 +95,24 @@ python run.py --case all --fpga-images rebuild
 
 ### 5. Plot and verify the results
 
-After `run.py` succeeds, plot the measurements from `results/` and `fpga/results/`.
+After `run.py` succeeds, use `python plot.py --case all --reproduce` to plot the data in `results/`.
 
-For each FPGA method, `run.py` calls `run.sh` to save the raw ILA CSVs in
-`fpga/results/scenario-N/<method>/run/`, then `post-process.sh` to write the
-decoded CSVs in `fpga/results/scenario-N/<method>/`. The independent crosscheck
-uses `results/appendix/crosscheck/fpga/{bbm,dt}/` with the same layout.
-Live runs replace the selected methods' measurements in place. To decode
-existing captures without programming the board, use, for example,
-`python run.py --case scenario-2 --method bbm --process-only`.
+For each FPGA method, `run.py` calls `fpga/run.sh` to save the raw ILA probes in
+`fpga/results/scenario-N/<method>/run/`. The independent crosscheck uses
+`fpga/results/crosscheck/<method>/run/`. Each capture is decoded once by
+`fpga/post-process.sh`, which exports only the CSVs used by each set of figures.
+
+| Figures | FPGA input directory under `results/` |
+| --- | --- |
+| 3–7 | `motivation/scenario-N/<method>/` for each baseline |
+| 10–13 | `evaluation/fpga/scenario-N/bbm/` |
+| 24–25 | `appendix/crosscheck/fpga/{bbm,dt}/` |
+| 31–34 | `appendix/fpga-supplement/scenario-N/<method>/` |
+
+Live runs replace the selected methods' measurements in place. To refresh
+the CSVs from saved probes without accessing the board, run
+`python run.py --case fpga --process-only` for the four scenarios or
+`python run.py --case crosscheck --platform fpga --process-only` for the comparison.
 
 The main ns-3 results use one CSV per workload under `results/evaluation/ns3/`.
 Figure 14 reads `bm-summary.csv` for MAWI and SNDlib. Figures 15 and 16 use

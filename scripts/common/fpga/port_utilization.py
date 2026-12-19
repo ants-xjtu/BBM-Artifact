@@ -282,7 +282,8 @@ def render_port_utilization(
             raise ValueError("aux_dir must be outside output_dir")
 
     summary = Path(data_dir) / normalized["logdir"] / "port-utilization.tsv"
-    if summary.is_file():
+    if summary.is_file() and not any((summary.parent / key / "port.csv").is_file()
+                                     for key, _ in normalized["methods"]):
         data = load_port_summary(normalized, summary)
     else:
         data = load_port_cycle_data(normalized, data_dir)

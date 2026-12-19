@@ -65,7 +65,8 @@ class RunnerTests(unittest.TestCase):
                             "--fpga-images", "rebuild", "--dry-run")
             self.assertEqual(plan.count("--image-dir "), 2)
             for method in runner.CROSSCHECK_METHODS:
-                self.assertIn(f"crosscheck/fpga/{method}/run", plan)
+                self.assertIn(f"fpga/results/crosscheck/{method}/run", plan)
+                self.assertIn(f"results/appendix/crosscheck/fpga/{method} -f", plan)
                 self.assertIn(f"bitstreams/scenario-2/{method}/rebuild ", plan)
             self.assertNotIn("scenario-2/small_dram", plan)
             self.assertIn("results/appendix/crosscheck/fpga", plan)
@@ -144,14 +145,14 @@ class RunnerTests(unittest.TestCase):
 
     def test_linked_or_manual_output_is_not_overwritten(self):
         self.images()
-        folder = self.scenario / "bbm"
+        folder = self.results / "evaluation/fpga/scenario-1/bbm"
         folder.mkdir(parents=True)
         other = self.root / "other"
         other.mkdir()
-        for name in ("run", "ila_raw.csv"):
-            link = folder / name
+        (self.scenario / "bbm").mkdir(parents=True)
+        for link in (self.scenario / "bbm/run", folder / "sram_buffer_usage.csv"):
             link.symlink_to(other)
-            with self.subTest(name=name), patch("subprocess.run") as execute:
+            with self.subTest(link=link), patch("subprocess.run") as execute:
                 error = self.cli("--case", "scenario-1", status=1)
                 self.assertIn(str(link), error)
                 execute.assert_not_called()

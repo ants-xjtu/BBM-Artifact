@@ -216,7 +216,7 @@ def main():
     source.add_argument("--quick-start", action="store_true",
                         help="Read archived data from paper/data/.")
     source.add_argument("--reproduce", dest="quick_start", action="store_false",
-                        help="Read local data from fpga/results/ and results/ (default).")
+                        help="Read processed experiment data from results/ (default).")
     parser.set_defaults(quick_start=False)
     args = parser.parse_args()
     cases = selected_cases(parser, args)

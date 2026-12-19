@@ -28,7 +28,9 @@ def has_capture(directory):
 
 
 def fpga_directory(data, case, section=MOTIVATION):
-    """Use live FPGA results first and keep the paper archive self-contained."""
+    """Read local plot inputs from the selected section, independently of raw captures."""
+    if data.name == "results":
+        return data / fpga_path(section, case)
     native = fpga_capture_name(case)
     # Git leaves untracked measurements in the old directories after an update.
     legacy = f"case-{case.removeprefix('scenario-')}"
@@ -42,8 +44,6 @@ def fpga_directory(data, case, section=MOTIVATION):
         data / "fpga" / native,
         data / "fpga-results" / native,
     )
-    if data.name == "results":
-        candidates = (data.parent / "fpga/results" / case, *candidates)
     return next((path for path in candidates if has_capture(path)), candidates[0])
 
 

@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import pandas as pd
 
+from scripts.common.fpga import port_utilization
 from scripts.common.fpga.port_utilization_data import load_port_cycle_data
 from scripts.common.fpga.summarize import _capture_ports
 
@@ -29,6 +30,12 @@ class PortExportTests(unittest.TestCase):
             f"{i+1},{int(i % 32 < 2)},{i % 2}\n" for i in range(800)))
         (method / "voq_len.csv").write_text("Sample in Buffer,voq_len_0,voq_len_1\n" + "".join(
             f"{i+1},{int(i < 400)},{int(i >= 400)}\n" for i in range(800)))
+
+    def test_native_port_counters_take_precedence_over_an_older_summary(self):
+        (self.root / "port-utilization.tsv").write_text("stale")
+        with patch.object(port_utilization.myplot, "savefig") as save:
+            port_utilization.render_port_utilization(self.config, self.root, self.root)
+        save.assert_called_once()
 
     def test_missing_throughput_uses_one_read_per_capture(self):
         with patch.object(pd, "read_csv", wraps=pd.read_csv) as read:
