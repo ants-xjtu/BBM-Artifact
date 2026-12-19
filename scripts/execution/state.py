@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import csv
 from datetime import datetime, timedelta
 from functools import lru_cache
 import hashlib
-from importlib import import_module
 import json
-import math
 import os
+import stat
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -33,11 +31,8 @@ PROGRAMS = {
 @lru_cache(maxsize=4096)
 def _digest(path, size, modified, changed, inode):
     # A build can replace binaries in the middle of a run. Cache by file version.
-    digest = hashlib.sha256()
     with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def _hash(path):
@@ -126,7 +121,8 @@ def _schema1_command(ns3, kind, command, runner_hash):
     return command
 
 
-def signature(ns3: Path, kind: str, method: str, point: int | None, settings: tuple[str, ...]) -> str:
+def signature(ns3: Path, kind: str, method: str, point: int | None, settings: tuple[str, ...],
+              *, input_cache=None) -> str:
     """Fingerprint one canonical single-method, single-point invocation."""
     environment = ["NS_ATTRIBUTE_DEFAULT", "NS_GLOBAL_VALUE"]
     if kind == "leaf-spine-ai":
@@ -145,117 +141,76 @@ def signature(ns3: Path, kind: str, method: str, point: int | None, settings: tu
                 next(args, None)
         else:
             command.append(arg)
-    files = [(str(path.relative_to(ns3)), _hash(path)) for path in _inputs(ns3, kind, point)]
+    # A batch shares its binaries and datasets. Only MAWI traces vary by load.
+    if input_cache is None:
+        input_cache = {}
+    key = (ns3, kind, point if kind == "mawi-trace" else None)
+    if key not in input_cache:
+        files = [(str(path.relative_to(ns3)), _hash(path)) for path in _inputs(*key)]
+        if kind == "sndlib":
+            files.append(("sndlib-matrix", sndlib_matrix_id(ns3)))
+        input_cache[key] = files
+    files = input_cache[key]
     command = _schema1_command(ns3, kind, command, files[0][1])
-    if kind == "sndlib":
-        files.append(("sndlib-matrix", sndlib_matrix_id(ns3)))
     return _sha([1, kind, method, point, command, {k: os.getenv(k) for k in environment}, files])
 
 
-def _config(path):
-    return dict(line.split("=", 1) for line in path.read_text(encoding="utf-8").splitlines())
-
-
-def _sample(path, *fields):
-    # Native counter traces can be hundreds of MB. Leave full reduction to processing.
-    with path.open(newline="", encoding="ascii") as stream:
-        row = next(csv.DictReader(stream, strict=True))
-        if None in row or None in row.values() or not all(math.isfinite(float(row[k])) for k in fields):
-            raise ValueError(f"invalid data row in {path}")
-
-
-def _backbone(directory, kind):
-    method = directory.parent.name
+def _outputs(directory, kind):
+    """Track native results and completion files without parsing measurement data."""
+    if kind == MOTIVATION:
+        suffix = f"star-sim-test-05-{directory.name}.csv"
+        yield directory / "run.log"
+        for memory in ("sram", "dram"):
+            yield directory / memory / f"{memory}-buffer-usage-{suffix}"
+        yield directory / "dram" / f"dram-throughput-{suffix}"
+        return
+    if kind == "leaf-spine-ai":
+        yield directory / "run.log"
+        yield directory / "reproducibility-config.txt"
+        for pattern in ("ai-flows-*.csv", "ai-jct-*.csv", "switch-summary-*.csv"):
+            matches = list(directory.glob(pattern))
+            if len(matches) != 1:
+                raise ValueError(f"Expected one {pattern} in {directory}")
+            yield matches[0]
+        return
     if kind == "mawi-trace":
-        marker = directory / "run-complete.json"
-        data = json.loads(marker.read_text(encoding="utf-8"))
-        # The native runner adds reporting fields after signing the original manifest.
-        keys = ("schema", "bm", "load_percent", "target_gbps", "command", "binary_sha256",
-                "trace_dir", "trace_sha256", "topology_sha256")
-        if (data["schema"] != 1 or not data["completed_at"] or data["bm"] != method
-                or f'{data["load_percent"]:g}%' != directory.name
-                or f"--bm={method}" not in data["command"]
-                or data["signature"] != _sha({key: data[key] for key in keys})):
-            raise ValueError("inconsistent MAWI completion marker")
-        files = [marker]
+        yield directory / "run-complete.json"
         name = "star-sim-backbone-trace"
     else:
-        status = directory / "case.status"
-        config = directory / "reproducibility-config.txt"
-        matrix = directory / "input-matrix.txt"
-        data = _config(config)
-        if (status.read_text().strip() != "OK" or data["case_id"] != method
-                or data["simulator_bm"] != method or data["aggregate_epoch_count"] != "720"
-                or data["matrix_file_sha256"] != _hash(matrix)):
-            raise ValueError("inconsistent SNDlib case")
-        files = [status, config, matrix]
-        name = f"star-sim-backbone-matrix-random-brain-{directory.name.replace('%', 'pct')}-{method}"
-
-    xml = directory / "flow-monitor" / f"flow-monitor-{name}.xml"
-    with xml.open("rb") as stream:
-        head = stream.read(4096)
-        stream.seek(max(0, xml.stat().st_size - 64))
-        if (not all(token in head for token in (b"<FlowMonitor>", b"<FlowStats>", b"<Flow ",
-                                               b"txPackets=", b"rxPackets="))
-                or not stream.read().rstrip().endswith(b"</FlowMonitor>")):
-            raise ValueError("incomplete FlowMonitor data")
-    tm = directory / f"tm-stats-{name}.csv"
-    voq = directory / "stats" / f"voq-stats-{name}.csv"
-    _sample(tm, "time", "sram_buffered_bytes", "dram_buffered_bytes", "total_dropped_pkts")
-    _sample(voq, "time", "port", "priority", "sram_unique_dequeue_pkts", "dram_unique_dequeue_pkts")
-    return [*files, xml, tm, voq]
-
-
-def _ai(directory):
-    config = directory / "reproducibility-config.txt"
-    data = _config(config)
-    if any(data[key] != directory.name for key in ("case_id", "leaf_bm", "spine_bm")):
-        raise ValueError("inconsistent AI configuration")
-    # Reuse the native checks for complete AllToAllV graphs, JCTs and switch counters.
-    reader = import_module("ns3.examples.hybrid-buffer.tools.summarize_leaf_spine_ai_workload")
-    result = reader.summarize_workload_run(directory)
-    if result["status"] != "OK" or result["job_count"] != 2:
-        raise ValueError("incomplete AI run")
-    files = [config]
-    for pattern in ("ai-flows-*.csv", "ai-jct-*.csv", "switch-summary-*.csv"):
-        files.extend(directory.glob(pattern))
-    log = directory / "run.log"
-    if log.exists():
-        with log.open("rb") as stream:
-            stream.seek(max(0, log.stat().st_size - 4096))
-            tail = stream.read()
-        if b"[Tracker] All rounds completed." not in tail or b"Simulation Done at sim time:" not in tail:
-            raise ValueError("incomplete AI simulation")
-        files.append(log)
-    return files
+        yield directory / "case.status"
+        yield directory / "reproducibility-config.txt"
+        yield directory / "input-matrix.txt"
+        load = directory.name.replace("%", "pct")
+        name = f"star-sim-backbone-matrix-random-brain-{load}-{directory.parent.name}"
+    yield directory / "flow-monitor" / f"flow-monitor-{name}.xml"
+    yield directory / f"tm-stats-{name}.csv"
+    yield directory / "stats" / f"voq-stats-{name}.csv"
 
 
 def _snapshot(directory, kind):
-    if kind in ("mawi-trace", "sndlib"):
-        files = _backbone(directory, kind)
-    elif kind == "leaf-spine-ai":
-        files = _ai(directory)
-    elif kind == MOTIVATION:
-        reader = import_module("ns3.examples.hybrid-buffer.tools.summarize_motivation")
-        files = reader.read_run(directory).files
-    else:
-        raise ValueError(f"unsupported ns-3 case: {kind}")
     versions = {}
-    for path in files:
-        stat = path.stat()
-        versions[str(path.relative_to(directory))] = [stat.st_size, stat.st_mtime_ns]
+    for path in _outputs(directory, kind):
+        info = path.stat()
+        if not stat.S_ISREG(info.st_mode) or not info.st_size:
+            raise ValueError(f"Missing or empty result: {path}")
+        versions[str(path.relative_to(directory))] = [info.st_size, info.st_mtime_ns]
     return versions
 
 
-_INVALID = (OSError, ValueError, TypeError, KeyError, StopIteration, csv.Error)
-
-
-def valid_outputs(directory: Path, kind: str) -> bool:
-    """Validate native data even when it predates the artifact's own marker."""
-    try:
-        return bool(_snapshot(directory, kind))
-    except _INVALID:
-        return False
+def _check_completion(directory, kind):
+    # A failed native batch can still contain successful points. MAWI writes its
+    # run-complete.json only on success. The other runners report status separately.
+    if kind == "sndlib":
+        if (directory / "case.status").read_text().strip() != "OK":
+            raise ValueError("unsuccessful SNDlib run")
+    elif kind in ("leaf-spine-ai", MOTIVATION):
+        log = directory / "run.log"
+        with log.open("rb") as stream:
+            stream.seek(max(0, log.stat().st_size - 4096))
+            tail = stream.read()
+        if b"Simulation Done at sim time:" not in tail or (
+                kind == "leaf-spine-ai" and b"[Tracker] All rounds completed." not in tail):
+            raise ValueError("incomplete simulation")
 
 
 def reusable(directory: Path, signature: str, kind: str) -> bool:
@@ -263,14 +218,15 @@ def reusable(directory: Path, signature: str, kind: str) -> bool:
         data = json.loads((directory / MARKER).read_text(encoding="utf-8"))
         return (data["schema"] == 1 and data["kind"] == kind and data["signature"] == signature
                 and data["outputs"] == _snapshot(directory, kind))
-    except _INVALID:
+    except (OSError, ValueError, KeyError, TypeError):
         return False
 
 
 def record(directory: Path, signature: str, kind: str) -> None:
     try:
+        _check_completion(directory, kind)
         outputs = _snapshot(directory, kind)
-    except _INVALID as error:
+    except (OSError, ValueError) as error:
         raise ValueError(f"incomplete {kind} outputs in {directory}: {error}") from error
     data = {"schema": 1, "kind": kind, "signature": signature, "outputs": outputs}
     stream = NamedTemporaryFile("w", dir=directory, encoding="utf-8", delete=False)

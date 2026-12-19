@@ -1,9 +1,5 @@
 """Per-point restart tests using small native-format files and no simulations."""
 
-from contextlib import redirect_stderr
-import hashlib
-import io
-import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -65,70 +61,71 @@ class RunStateTests(unittest.TestCase):
         write(self.example / "tools/convert-sndlib-xml-to-backbone-matrix.py", "# update")
         self.assertNotEqual(after, state.sndlib_matrix_id(self.ns3))
 
-    def backbone(self, directory, name):
-        write(directory / f"tm-stats-{name}.csv",
-              "time,sram_buffered_bytes,dram_buffered_bytes,total_dropped_pkts\n1,2,3,4\n")
-        write(directory / "stats" / f"voq-stats-{name}.csv",
-              "time,port,priority,sram_unique_dequeue_pkts,dram_unique_dequeue_pkts\n1,1,7,1,0\n")
-        return write(directory / "flow-monitor" / f"flow-monitor-{name}.xml",
-                     '<FlowMonitor><FlowStats><Flow txPackets="1" rxPackets="1"/>'
-                     '</FlowStats></FlowMonitor>\n')
+    def test_shared_inputs_are_scanned_once_per_batch_and_mawi_load(self):
+        for kind, loads in (("sndlib", 1), ("leaf-spine-ai", 1), ("mawi-trace", 2)):
+            with self.subTest(kind=kind), patch.object(state, "_inputs", wraps=state._inputs) as scan:
+                inputs = {}
+                for method in ("bbm", "dt"):
+                    for point in (20, 30):
+                        state.signature(self.ns3, kind, method, point, (), input_cache=inputs)
+                self.assertEqual(scan.call_count, loads)
+                state.signature(self.ns3, kind, "bbm", 20, (), input_cache={})
+                self.assertEqual(scan.call_count, loads + 1)
 
-    def test_mawi_checks_native_manifest_and_truncated_flow_monitor(self):
+    def backbone(self, directory, name):
+        write(directory / f"tm-stats-{name}.csv", "counters")
+        write(directory / "stats" / f"voq-stats-{name}.csv", "queues")
+        return write(directory / "flow-monitor" / f"flow-monitor-{name}.xml", "flows")
+
+    def test_mawi_requires_native_completion_and_tracks_changed_results(self):
         run = self.ns3 / "bbm/20%"
         xml = self.backbone(run, "star-sim-backbone-trace")
-        manifest = dict(schema=1, bm="bbm", load_percent=20.0, target_gbps=10,
-                        command=["sim", "--bm=bbm"], binary_sha256="a", topology_sha256="b",
-                        trace_dir="/traces/20%", trace_sha256="c")
-        encoded = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
-        manifest.update(completed_at="2026-12-10", signature=hashlib.sha256(encoded).hexdigest())
-        marker = write(run / "run-complete.json", json.dumps(manifest))
-        self.assertTrue(state.valid_outputs(run, "mawi-trace"))
-        write(marker, json.dumps(dict(manifest, trace_sha256="changed")))
-        self.assertFalse(state.valid_outputs(run, "mawi-trace"))
-        write(marker, json.dumps(manifest))
-        write(xml, xml.read_text()[:-10])
-        self.assertFalse(state.valid_outputs(run, "mawi-trace"))
+        with self.assertRaises(ValueError):
+            state.record(run, "first", "mawi-trace")
+        marker = write(run / "run-complete.json", "{}")
+        state.record(run, "first", "mawi-trace")
+        self.assertTrue(state.reusable(run, "first", "mawi-trace"))
+        write(marker, '{"completed_at":"updated"}')
+        self.assertFalse(state.reusable(run, "first", "mawi-trace"))
+        state.record(run, "second", "mawi-trace")
+        write(xml, "")
+        self.assertFalse(state.reusable(run, "second", "mawi-trace"))
+        with self.assertRaises(ValueError):
+            state.record(run, "third", "mawi-trace")
 
-    def test_sndlib_requires_status_and_matching_input_matrix(self):
+    def test_sndlib_requires_success_and_tracks_matrix_changes(self):
         run = self.ns3 / "bbm/50G-20%"
         self.backbone(run, "star-sim-backbone-matrix-random-brain-50G-20pct-bbm")
-        matrix = write(run / "input-matrix.txt", "num_ports 128\n")
-        digest = hashlib.sha256(matrix.read_bytes()).hexdigest()
-        write(run / "reproducibility-config.txt", "case_id=bbm\nsimulator_bm=bbm\n"
-              f"aggregate_epoch_count=720\nmatrix_file_sha256={digest}\n")
-        status = write(run / "case.status", "FAILED\n")
-        self.assertFalse(state.valid_outputs(run, "sndlib"))
-        write(status, "OK\n")
-        self.assertTrue(state.valid_outputs(run, "sndlib"))
-        write(matrix, "changed\n")
-        self.assertFalse(state.valid_outputs(run, "sndlib"))
+        matrix = write(run / "input-matrix.txt", "num_ports 128")
+        write(run / "reproducibility-config.txt", "case_id=bbm")
+        status = write(run / "case.status", "FAILED")
+        with self.assertRaises(ValueError):
+            state.record(run, "first", "sndlib")
+        write(status, "OK")
+        state.record(run, "first", "sndlib")
+        self.assertTrue(state.reusable(run, "first", "sndlib"))
+        write(matrix, "changed")
+        self.assertFalse(state.reusable(run, "first", "sndlib"))
 
-    @unittest.skipUnless(Path("ns3/examples/hybrid-buffer/tools/summarize_leaf_spine_ai_workload.py").is_file(),
-                         "requires the native ns-3 workload reader")
-    def test_ai_requires_two_complete_groups_and_all_switches(self):
+    def test_ai_tracks_finished_runs_without_parsing_or_resummarizing_tables(self):
         run = self.ns3 / "8x16x8-400g/alltoallv-leaf-balanced64-skew08-msg32mb/bbm"
-        write(run / "reproducibility-config.txt", "case_id=bbm\nleaf_bm=bbm\nspine_bm=bbm\n")
-        switches = write(run / "switch-summary-test.csv", "role,index,arrived_pkts,dropped_pkts\n" +
-                         "".join(f"{role},{i},10,1\n" for role, count in (("spine", 8), ("leaf", 16))
-                                 for i in range(count)))
-        write(run / "ai-flows-test.csv", "round,group_id,src_server_id,dst_server_id,size_bytes\n" +
-              "".join(f"1,{g},{i},{j},12\n" for g in (0, 1)
-                      for i in range(64) for j in range(64) if i != j))
-        jcts = write(run / "ai-jct-test.csv",
-                     "round,group_id,start_time_ns,completion_time_ns,jct_ns,workload_type\n"
-                     "1,0,0,1,1,AllToAllV\n1,1,0,2,2,AllToAllV\n")
-        self.assertTrue(state.valid_outputs(run, "leaf-spine-ai"))
-        with redirect_stderr(io.StringIO()):
-            complete = jcts.read_text()
-            write(jcts, complete.rsplit("\n", 2)[0] + "\n")
-            self.assertFalse(state.valid_outputs(run, "leaf-spine-ai"))
-            write(jcts, complete)
-            switches.unlink()
-            self.assertFalse(state.valid_outputs(run, "leaf-spine-ai"))
+        write(run / "reproducibility-config.txt", "case_id=bbm")
+        log = write(run / "run.log", "Simulation Done at sim time: 1 ms")
+        for prefix in ("ai-flows", "ai-jct", "switch-summary"):
+            write(run / f"{prefix}-test.csv", "measurements")
+        with self.assertRaises(ValueError):
+            state.record(run, "first", "leaf-spine-ai")
+        write(log, "[Tracker] All rounds completed.\nSimulation Done at sim time: 1 ms")
+        state.record(run, "first", "leaf-spine-ai")
+        with patch.object(Path, "open", autospec=True, side_effect=Path.open) as opened:
+            self.assertTrue(state.reusable(run, "first", "leaf-spine-ai"))
+            self.assertEqual([c.args[0] for c in opened.call_args_list], [run / state.MARKER])
+        extra = write(run / "ai-jct-other.csv", "other job")
+        self.assertFalse(state.reusable(run, "first", "leaf-spine-ai"))
+        extra.unlink()
+        (run / "switch-summary-test.csv").unlink()
+        self.assertFalse(state.reusable(run, "first", "leaf-spine-ai"))
 
-    @unittest.skipUnless(Path("ns3/examples/hybrid-buffer/tools/summarize_motivation.py").is_file(),
-                         "requires the native ns-3 crosscheck reader")
     def test_record_requires_valid_outputs_and_rejects_stale_or_failed_updates(self):
         run = self.ns3 / "bbm"
         for memory in ("sram", "dram"):
@@ -139,7 +136,7 @@ class RunStateTests(unittest.TestCase):
         self.assertFalse((run / state.MARKER).exists())
         rates = write(run / "dram/dram-throughput-star-sim-test-05-bbm.csv",
                       "start,end,read_rate,write_rate\n0,1e-6,1,2\n")
-        self.assertTrue(state.valid_outputs(run, state.MOTIVATION))
+        write(run / "run.log", "Simulation Done at sim time: 1 ms")
         self.assertFalse(state.reusable(run, "first", state.MOTIVATION))
         state.record(run, "first", state.MOTIVATION)
         self.assertTrue(state.reusable(run, "first", state.MOTIVATION))
@@ -148,10 +145,11 @@ class RunStateTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 state.record(run, "second", state.MOTIVATION)
         self.assertTrue(state.reusable(run, "first", state.MOTIVATION))
-        self.assertEqual({p.name for p in run.iterdir()}, {"sram", "dram", state.MARKER})
+        self.assertEqual({p.name for p in run.iterdir()}, {"sram", "dram", "run.log", state.MARKER})
         write(rates, rates.read_text() + "1e-6,2e-6,1,2\n")
         self.assertFalse(state.reusable(run, "first", state.MOTIVATION))
         write(run / state.MARKER, "{")
         self.assertFalse(state.reusable(run, "first", state.MOTIVATION))
         write(run / "run.log", "simulation started")
-        self.assertFalse(state.valid_outputs(run, state.MOTIVATION))
+        with self.assertRaises(ValueError):
+            state.record(run, "third", state.MOTIVATION)

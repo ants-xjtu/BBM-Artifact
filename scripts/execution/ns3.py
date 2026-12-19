@@ -118,11 +118,11 @@ def execute(ns3, command, dry_run):
         subprocess.run(args, cwd=ns3, check=True, env=env)
 
 
-def point_signature(ns3, scene, method, point):
+def point_signature(ns3, scene, method, point, *, input_cache=None):
     # Normalize the two paper views and the worker count to the same single run.
     one = Task("ns3-main", scene, (method,), (point,))
     settings = tuple(map(str, simulation(ns3, one, 1)))
-    return state.signature(ns3, scene, method, point, settings)
+    return state.signature(ns3, scene, method, point, settings, input_cache=input_cache)
 
 
 @contextmanager
@@ -130,17 +130,18 @@ def fresh_outputs(ns3, batch):
     """Prevent native cache hits on stale points. Restore prior data for failed points."""
     raw = ns3 / "results"
     raw.mkdir(parents=True, exist_ok=True)
+    resolved = raw.resolve()
     with TemporaryDirectory(prefix=".rerun-", dir=raw) as tmp:
         previous = {}
         completed = set()
         try:
             for method, point in batch.grid():
                 directory = raw_directory(ns3, batch.scenario, method, point)
-                if directory.resolve() != raw.resolve() / directory.relative_to(raw):
+                if directory.resolve() != resolved / directory.relative_to(raw):
                     raise ValueError(f"Refusing to replace a linked run: {directory}")
-                if directory.exists() and not directory.is_dir():
-                    raise ValueError(f"Expected a run directory: {directory}")
                 if directory.exists():
+                    if not directory.is_dir():
+                        raise ValueError(f"Expected a run directory: {directory}")
                     backup = Path(tmp) / str(len(previous))
                     directory.rename(backup)
                     previous[directory] = backup
@@ -160,10 +161,12 @@ def run_batch(ns3, batch, command):
         try:
             execute(ns3, command, False)
         finally:
+            # The native runner may have rebuilt binaries since planning.
+            input_cache = {}
             for method, point in batch.grid():
                 directory = raw_directory(ns3, batch.scenario, method, point)
                 try:
-                    digest = point_signature(ns3, batch.scenario, method, point)
+                    digest = point_signature(ns3, batch.scenario, method, point, input_cache=input_cache)
                     state.record(directory, digest, batch.scenario)
                     completed.add(directory)
                 except (OSError, ValueError) as error:
@@ -176,6 +179,7 @@ def simulate(ns3, task, args, planned, *, stop=None):
     """One blocking native invocation per distinct missing parameter grid."""
     scene = task.scenario
     pending = set()
+    input_cache = {}
     for method, point in task.grid():
         if stop is not None and stop.is_set():
             return 0
@@ -183,9 +187,10 @@ def simulate(ns3, task, args, planned, *, stop=None):
         if key in planned:
             continue
         directory = raw_directory(ns3, *key)
-        if (not args.force and (directory / state.MARKER).is_file()
-                and state.reusable(directory, point_signature(ns3, *key), scene)):
-            continue
+        if not args.force and (directory / state.MARKER).is_file():
+            digest = point_signature(ns3, *key, input_cache=input_cache)
+            if state.reusable(directory, digest, scene):
+                continue
         pending.add((method, point))
     required = len(task.methods) * len(task.points)
     print(f"  required={required} reused={required - len(pending)} pending={len(pending)}", flush=True)

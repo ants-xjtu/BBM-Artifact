@@ -3,7 +3,6 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
-import csv
 from contextlib import contextmanager, nullcontext
 import fcntl
 from itertools import groupby
@@ -72,10 +71,10 @@ def arguments():
         args.fpga_images = "prebuild"
     elif "fpga" not in platforms or args.process_only:
         parser.error("--fpga-images applies only to live FPGA runs")
-    if args.jobs is not None and "ns3" not in platforms:
-        parser.error("--jobs applies only to ns-3")
     if args.jobs is None:
         args.jobs = DEFAULT_JOBS
+    elif "ns3" not in platforms:
+        parser.error("--jobs applies only to ns-3")
     elif args.jobs < 1:
         parser.error("--jobs must be positive")
     if "ns3" in platforms and not args.dry_run and not (ROOT / "ns3/examples/hybrid-buffer/tools").is_dir():
@@ -103,18 +102,22 @@ def run_queue(tasks, args, *, stop=None):
     pending = 0
     done = 0
     cancellation = {"stop": stop} if stop is not None else {}
-    for group, grouped in groupby(tasks, key=lambda task: task.group):
+    for (platform, group), grouped in groupby(tasks, key=lambda task: (task.platform, task.group)):
         batch = list(grouped)
-        if group == "fpga":
+        if platform == "fpga":
             if stop is not None and stop.is_set():
                 return
             # Preflight every requested bitstream before touching the shared board.
             cases = tuple(dict.fromkeys(task.scenario for task in batch))
-            print(f"[fpga {done + 1}–{done + len(batch)}/{len(tasks)}] {', '.join(cases)}", flush=True)
+            if group == "crosscheck":
+                print(f"[fpga {done + 1}/{len(tasks)}] crosscheck/{cases[0]}", flush=True)
+                selection = dict(crosscheck=True, methods=batch[0].methods)
+            else:
+                print(f"[fpga {done + 1}–{done + len(batch)}/{len(tasks)}] {', '.join(cases)}", flush=True)
+                selection = dict(scope="main" if args.case == "main" else "fpga",
+                                 methods=(args.method,) if args.method else None)
             runner.run_fpga(ROOT, cases, dry_run=args.dry_run, process_only=args.process_only,
-                            methods=(args.method,) if args.method else None,
-                            image_source=args.fpga_images,
-                            scope="main" if args.case == "main" else "fpga", **cancellation)
+                            image_source=args.fpga_images, **selection, **cancellation)
             done += len(batch)
             continue
         for task in batch:
@@ -122,17 +125,11 @@ def run_queue(tasks, args, *, stop=None):
                 return
             done += 1
             print(f"[{task.platform} {done}/{len(tasks)}] {group}/{task.scenario}", flush=True)
-            if task.platform == "ns3":
-                if not args.process_only:
-                    pending += ns3.simulate(ROOT / "ns3", task, args, planned, **cancellation)
-                    if stop is not None and stop.is_set():
-                        return
-                summarize(task, args)
-            else:
-                runner.run_fpga(ROOT, (task.scenario,), dry_run=args.dry_run,
-                                process_only=args.process_only, methods=task.methods,
-                                crosscheck=True, image_source=args.fpga_images,
-                                **cancellation)
+            if not args.process_only:
+                pending += ns3.simulate(ROOT / "ns3", task, args, planned, **cancellation)
+                if stop is not None and stop.is_set():
+                    return
+            summarize(task, args)
     if planned:
         action = "to run" if args.dry_run else "run"
         print(f"ns-3: {len(planned)} unique simulations, {pending} {action}, "
@@ -183,7 +180,7 @@ def main():
     try:
         with nullcontext() if args.dry_run else exclusive_run():
             run_plan(tasks, args)
-    except (ImportError, OSError, ValueError, csv.Error, subprocess.CalledProcessError) as exc:
+    except (ImportError, OSError, ValueError, subprocess.CalledProcessError) as exc:
         print(f"run.py: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
 
