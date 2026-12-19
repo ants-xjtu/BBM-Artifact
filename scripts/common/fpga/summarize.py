@@ -35,7 +35,14 @@ def _aligned(left: pd.DataFrame, right: pd.DataFrame, path: Path) -> None:
         raise ValueError(f"unaligned counter samples in {path}")
 
 
-def _write_buffer_summary(source: Path, target: Path) -> None:
+def _write_buffer_summary(source: Path, target: Path, *, case: str | None = None) -> None:
+    # Figure 11 uses per-queue occupancy. Only a combined crosscheck run
+    # also needs aggregate BBM occupancy for this scenario.
+    if case == "scenario-2" and source.name == "bbm":
+        usage_files = ("buffer-summary.csv", "sram_buffer_usage.csv", "dram_buffer_usage.csv",
+                       "sram_usage.csv", "dram_usage.csv")
+        if not any((source / name).is_file() for name in usage_files):
+            return
     # Preserve sample zero when the archive supplies a complete raw counter set.
     raw_drop = source / "total_dropped_pkt.csv"
     raw = (source.name != "bbm" and raw_drop.is_file()
@@ -52,7 +59,7 @@ def _write_buffer_summary(source: Path, target: Path) -> None:
         "sram_cells": sram.out.to_numpy(dtype=np.int64),
         "dram_cells": dram.out.to_numpy(dtype=np.int64),
     })
-    if source.name != "bbm":
+    if source.name != "bbm" and (case != "scenario-1" or raw or (source / "tm_dropped_pkts.csv").is_file()):
         if raw:
             dropped = read_fpga_csv(raw_drop).rename(columns={"out": "n_dropped"})
         else:
@@ -121,7 +128,7 @@ def _write_scenario(source: Path, output: Path, case: str, ports: pd.DataFrame) 
         method = methods[name]
         target = evaluation_target if name == "bbm" else motivation_target / name
         target.mkdir(parents=True, exist_ok=True)
-        _write_buffer_summary(method, target)
+        _write_buffer_summary(method, target, case=case)
         for throughput in method.glob("dram_*_throughput.csv"):
             if name == "bbm" and throughput.name == "dram_total_throughput.csv":
                 continue

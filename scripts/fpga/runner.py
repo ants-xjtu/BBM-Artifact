@@ -1,9 +1,8 @@
 """Run each FPGA method serially and publish one complete scenario at a time."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import errno
 import hashlib
-from importlib import import_module
 import json
 import os
 from pathlib import Path
@@ -16,6 +15,7 @@ from tempfile import TemporaryDirectory, mkdtemp
 
 from ..appendix.crosscheck.config import CROSSCHECK_CONFIG, CROSSCHECK_METHODS
 from ..layout import CROSSCHECK
+from .measurements import decoded_files, port_config, signals_for
 
 VARIANTS = json.loads(Path(__file__).with_name("variants.json").read_text(encoding="utf-8"))
 IMAGE_SOURCES = ("prebuild", "rebuild")
@@ -93,6 +93,11 @@ def save_decoder(source, run, *, verify):
     return backup if verify else source
 
 
+def supports_selectors(script):
+    # A preview works before the pinned submodule has been initialized.
+    return script is None or "proc capture_indices " in script
+
+
 def capture_script(template, debug):
     # The native Tcl programs device zero repeatedly. Never guess among boards.
     selection = "open_hw_target [lindex [get_hw_targets] 0]"
@@ -108,7 +113,7 @@ set devices [get_hw_devices]
 if {[llength $devices] != 1 || ![string match -nocase xcu50* [get_property PART [lindex $devices 0]]]} {
     error "Expected one XCU50 device"
 }""")
-    if "proc capture_indices " in script:
+    if supports_selectors(script):
         return script, probe_files(script, debug)
     # Legacy scripts select the optional wbuffer_hit_cnt capture in Tcl.
     script, count = re.subn(r"(?m)^set trace_debug (true|false)$",
@@ -119,8 +124,8 @@ if {[llength $devices] != 1 || ![string match -nocase xcu50* [get_property PART 
 
 
 def probe_files(script, debug):
-    """Require every selected probe, including the optional debug capture."""
-    if "proc capture_indices " in script:
+    """List all available raw files for this image, including optional debug."""
+    if supports_selectors(script):
         names = (*SIGNALS, "wbuffer_hit_cnt") if debug else SIGNALS
         return [f"{name}.csv" for name in names]
     probes = {int(i): name for i, name in re.findall(r'set map\((\d+)\) "(\w+)"', script)}
@@ -139,13 +144,23 @@ def run_script(work, *args):
     subprocess.run(command, cwd=work, env=env, check=True)
 
 
+def selectors(probes):
+    return [Path(name).stem for name in probes]
+
+
+def expected_tables(probes, selective, output):
+    tables = decoded_files(selectors(probes)) if selective else list(DECODED)
+    if "port.csv" in tables and (output / "port_throughput.csv").is_file():
+        tables.append("port_throughput.csv")
+    return tables
+
+
 def capture(runtime, images, work, profile):
     script, probes = profile
     (work / "fpga").symlink_to(images, target_is_directory=True)
     (work / "hbswitch_dbg.tcl").write_text(script, encoding="utf-8")
-    # The new runner captures all 50 signals by default. Two designs omit index 52.
-    selectors = SIGNALS if "proc capture_indices " in script and len(probes) == len(SIGNALS) else ()
-    run_script(work, runtime / "run.sh", *selectors)
+    args = selectors(probes) if supports_selectors(script) else []
+    run_script(work, runtime / "run.sh", *args)
     (work / "fpga").unlink()
     check_files((work / "results/run").resolve(), probes)
 
@@ -153,7 +168,7 @@ def capture(runtime, images, work, profile):
 def reuse_capture(raw, destination, probes):
     """Share read-only probes with the last successful run, including older layouts."""
     check_files(raw, probes)
-    destination.mkdir()
+    destination.mkdir(exist_ok=True, parents=True)
     for name in probes:
         try:
             (destination / name).hardlink_to(raw / name)
@@ -161,11 +176,6 @@ def reuse_capture(raw, destination, probes):
             if exc.errno != errno.EXDEV:
                 raise
             shutil.copyfile(raw / name, destination / name)
-
-
-def process_capture(runtime, work, decoded):
-    run_script(work, runtime / "post-process.sh", "-o", decoded)
-    check_files(decoded, DECODED)
 
 
 def file_hashes(directory, names):
@@ -176,41 +186,46 @@ def file_hashes(directory, names):
     return hashes
 
 
-def capture_files(output, variant):
-    """Require the expected raw and decoded files, including the optional ILA probe."""
-    template = (output.parent / ".decoder/hbswitch_dbg.tcl").read_text(encoding="utf-8")
-    probes = probe_files(template, variant["trace_debug"])
+def file_version(path):
+    stat = path.stat()
+    return [stat.st_size, stat.st_mtime_ns]
+
+
+def capture_files(output, probes, tables):
     check_files(output / "run", probes)
-    check_files(output, DECODED)
-    files = [*DECODED, *(f"run/{name}" for name in probes)]
-    signatures = {}
-    for name in files:
-        stat = (output / name).stat()
-        signatures[name] = [stat.st_size, stat.st_mtime_ns]
-    return signatures
+    check_files(output, tables)
+    files = [*tables, *(f"run/{name}" for name in probes)]
+    return {name: file_version(output / name) for name in files}
 
 
-def reusable(case, method, previous, runtime, images):
-    """A published decoder-only legacy run has no proof of firmware identity."""
+def saved_record(case, method, previous, runtime, images):
+    """Check provenance before reusing any part of a previous capture."""
     if previous is None:
-        return False
+        return None
     output = previous / method
-    variant = VARIANTS[case][method]
     try:
         record = json.loads((output / ".capture.json").read_text(encoding="utf-8"))
-        if (record["case"], record["method"], record["variant"]) != (case, method, variant):
-            return False
+        if (record["case"], record["method"], record["variant"]) != (case, method, VARIANTS[case][method]):
+            return None
+        if not isinstance(record["files"], dict):
+            return None
         if runtime is not None:
-            # Old prebuilt records predate the split. Never reuse a local rebuild
-            # for a reviewer run, even when the images have since been removed.
+            # Records from before the image split refer to reviewer files.
             if record["mode"] != "prebuilt" or record.get("image_source", "prebuild") != images.name:
-                return False
+                return None
             if any((images / name).exists() for name in PAIR) and record["images"] != file_hashes(images, PAIR):
-                return False
+                return None
             if (runtime / "run.sh").is_file() and record["runtime"] != file_hashes(runtime, RUNTIME):
-                return False
-        return record["files"] == capture_files(output, variant)
+                return None
+        return record
     except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def unchanged(record, output, name):
+    try:
+        return record["files"][name] == file_version(output / name)
+    except (KeyError, OSError):
         return False
 
 
@@ -318,20 +333,83 @@ def publish_crosscheck(root, dry_run=False):
 
 
 @dataclass
+class MethodPlan:
+    images: Path
+    acquire: list[str]
+    reuse: list[str]
+    selective: bool
+    record: dict | None
+
+    @property
+    def probes(self):
+        return [*self.acquire, *self.reuse]
+
+
+@dataclass
 class ScenarioPlan:
     current: Path
     history: Path
     previous: Path | None
-    pending: list[str]
-    cached: list[str]
-    images: dict[str, Path]
+    pending: dict[str, MethodPlan] = field(default_factory=dict)
+    cached: list[str] = field(default_factory=list)
+    partial: list[str] = field(default_factory=list)
 
     @property
     def complete(self):
         return len(self.pending) + len(self.cached) == len(VARIANTS[self.current.name])
 
+    def raw(self, method):
+        previous = self.previous or self.current
+        legacy = self.previous and previous.parent != self.history
+        return previous / method / ("results/run" if legacy else "run")
 
-def plan_fpga(root, cases, dry_run, process_only, methods, force, crosscheck, image_source):
+
+def plan_method(plan, method, runtime, images, scope, selected, force, process_only):
+    """Keep compatible raw signals across main, supplementary and comparison runs."""
+    case = plan.current.name
+    debug = VARIANTS[case][method]["trace_debug"]
+    template = runtime / "hbswitch_dbg.tcl"
+    if not template.is_file() and plan.previous:
+        backup = ".decoder" if plan.previous.parent == plan.history else method
+        template = plan.previous / backup / "hbswitch_dbg.tcl"
+    script = template.read_text(encoding="utf-8") if template.is_file() else None
+    selective = supports_selectors(script)
+    # The previous runtime always exports a fixed 49/50-probe profile.
+    possible = probe_files(script, debug)
+    required = ([f"{name}.csv" for name in signals_for(case, method, scope)]
+                if selective else possible)
+    record = saved_record(case, method, plan.previous, None if process_only else runtime, images)
+    verified = []
+    ready = False
+    if record:
+        output = plan.previous / method
+        verified = [name for name in possible if unchanged(record, output, f"run/{name}")]
+        tables = expected_tables(required, selective, output)
+        ready = set(required).issubset(verified) and all(unchanged(record, output, name) for name in tables)
+    if not selected or (ready and not force and not process_only):
+        # Carry partial methods forward without publishing an incomplete scenario.
+        if ready:
+            plan.cached.append(method)
+            if selected:
+                print(f"Reusing {case}/{method} from {plan.previous}", flush=True)
+        elif verified or (process_only and plan.raw(method).is_dir()):
+            plan.partial.append(method)
+        return
+
+    if process_only:
+        acquire = []
+        # Offline reprocessing also accepts older captures without a marker.
+        if not set(required).issubset(verified):
+            record = None
+            verified = [name for name in possible if (plan.raw(method) / name).is_file()]
+        reuse = list(dict.fromkeys([*required, *verified]))
+    else:
+        acquire = [name for name in required if force or not selective or name not in verified]
+        reuse = [name for name in verified if name not in acquire]
+    plan.pending[method] = MethodPlan(images, acquire, reuse, selective, record)
+
+
+def plan_fpga(root, cases, dry_run, process_only, methods, force, scope, image_source):
     """Preflight all selected methods before programming the first FPGA."""
     source = root / "fpga"
     runtime = source
@@ -339,90 +417,108 @@ def plan_fpga(root, cases, dry_run, process_only, methods, force, crosscheck, im
         runtime = root / "bitstreams/runtime"
     plans = {}
     profiles = set()
+    rounds = 0
     for case in cases:
         current, history, previous = scenario_paths(root, case, process_only)
-        requested = methods or tuple(VARIANTS[case])
-        legacy = previous is not None and previous.parent != history
-        plan = ScenarioPlan(current, history, previous, [], [], {})
+        plan = ScenarioPlan(current, history, previous)
         plans[case] = plan
         for method, variant in VARIANTS[case].items():
-            selected = method in requested
             images = root / "bitstreams" / case / method / image_source
-            if not selected or (not process_only and not force):
-                if reusable(case, method, previous, None if process_only else runtime, images):
-                    plan.cached.append(method)
-                    if selected:
-                        print(f"Reusing {case}/{method} from {previous}", flush=True)
-                    continue
-                if not selected:
-                    continue
-            plan.pending.append(method)
-            if process_only:
-                raw = (previous or current) / method / ("results/run" if legacy else "run")
+            selected = methods is None or method in methods
+            plan_method(plan, method, runtime, images, scope, selected, force, process_only)
+            if method not in plan.pending:
+                continue
+            job = plan.pending[method]
+            if job.acquire:
+                profiles.add(variant["trace_debug"])
+                rounds += len(job.acquire)
+                print(f"{case}/{method} ({image_source}): {images}/hb_switch.{{bit,ltx}} "
+                      f"({len(job.acquire)} captures)", flush=True)
+                if dry_run:
+                    args = selectors(job.acquire) if job.selective else []
+                    print("  " + shlex.join(["bash", str(runtime / "run.sh"), *args]))
+                else:
+                    check_files(images, PAIR)
+            else:
+                raw = plan.raw(method)
                 print(f"{case}/{method} (process-only): {raw}", flush=True)
                 if not dry_run and not raw.is_dir():
                     raise FileNotFoundError(f"No saved FPGA run at {raw}. Run --case {case} first.")
-            else:
-                profiles.add(variant["trace_debug"])
-                plan.images[method] = images
-                print(f"{case}/{method} ({image_source}): {images}/hb_switch.{{bit,ltx}}", flush=True)
-                if dry_run:
-                    print(f"  bash {runtime / 'run.sh'}")
-                else:
-                    check_files(images, PAIR)
             if dry_run:
                 stage = history / "run-<id>"
                 decoder = runtime
-                if runtime != source or (process_only and not (source / "post-process.sh").is_file()
-                                         and previous):
+                if runtime != source or (not (source / "post-process.sh").is_file() and previous):
                     decoder = stage / ".decoder"
-                print(f"  bash {decoder / 'post-process.sh'} -o {stage / method}")
+                print(f"  bash {decoder / 'post-process.sh'} -o {stage / '.work-<id>' / method}")
         if dry_run:
             destination = current if plan.complete else history / ".available"
-            if crosscheck:
+            if scope == "crosscheck":
                 destination = root / "results" / CROSSCHECK / "fpga"
             print(f"  Publish validated results at {destination}")
+    print(f"FPGA: {rounds} ILA captures required.", flush=True)
     return plans, profiles
 
 
-def run_method(case, method, runtime, decoder, run, plan, process_only, scripts):
-    """Run native tools in an isolated working directory for one method."""
+def validate_ports(case, directory, methods):
+    from ..common.fpga.port_utilization_data import load_port_cycle_data
+
+    config = port_config(case)
+    selected = [pair for pair in config["methods"] if pair[0] in methods]
+    load_port_cycle_data({**config, "methods": selected}, directory)
+
+
+def run_method(case, method, runtime, decoder, run, plan, scripts, scope, ready):
+    """Capture only missing signals, then decode the union in isolation."""
     variant = VARIANTS[case][method]
-    output = run / method
-    output.mkdir()
-    debug = variant["trace_debug"]
-    # Native scripts resolve ./scripts and ./results/run from their cwd.
+    job = plan.pending[method]
+    record = job.record
     with TemporaryDirectory(prefix=".work-", dir=run) as tmp:
         work = Path(tmp)
+        output = work / method
+        output.mkdir()
         (work / "scripts").symlink_to(decoder / "scripts", target_is_directory=True)
         (work / "results").symlink_to(output, target_is_directory=True)
-        if process_only:
-            print(f"Reprocessing {case}/{method}", flush=True)
-            legacy = plan.previous.parent != plan.history
-            raw = plan.previous / method / ("results/run" if legacy else "run")
-            template = (decoder / "hbswitch_dbg.tcl").read_text(encoding="utf-8")
-            reuse_capture(raw, output / "run", probe_files(template, debug))
-            metadata = plan.previous / method / ".capture.json"
-            record = json.loads(metadata.read_text(encoding="utf-8")) if metadata.is_file() else None
-        else:
-            print(f"Running {case}/{method}", flush=True)
-            images = plan.images[method]
+        if job.acquire:
+            images = job.images
             record = {"case": case, "method": method, "variant": variant, "mode": "prebuilt",
                       "image_source": images.name,
                       "images": file_hashes(images, PAIR), "runtime": file_hashes(runtime, RUNTIME)}
-            capture(runtime, images, work, scripts[debug])
-        process_capture(decoder, work, output)
-    return record
+            script, _ = scripts[variant["trace_debug"]]
+            capture(runtime, images, work, (script, job.acquire))
+        # run.sh replaces run/*.csv. Link older probes only after it returns.
+        if job.reuse:
+            reuse_capture(plan.raw(method), output / "run", job.reuse)
+        run_script(work, decoder / "post-process.sh", "-o", output)
+        files = capture_files(output, job.probes, expected_tables(job.probes, job.selective, output))
+        if scope in ("fpga", "all"):
+            # Figure 31 also requires equal capture lengths across methods.
+            for name in ready:
+                (work / name).symlink_to(run / name, target_is_directory=True)
+            validate_ports(case, work, [*ready, method])
+        if scope == "crosscheck" or (scope == "all" and case == "scenario-2" and method in CROSSCHECK_METHODS):
+            validate_comparison(work, (method,))
+        if record:
+            record["files"] = files
+            (output / ".capture.json").write_text(json.dumps(record), encoding="utf-8")
+        # Keep the previous method intact until the new one has passed validation.
+        if (run / method).exists():
+            (run / method).rename(work / ".previous")
+        output.rename(run / method)
 
 
 def run_fpga(root, cases, *, dry_run=False, process_only=False, methods=None,
-             force=False, crosscheck=False, image_source="prebuild"):
+             force=False, crosscheck=False, image_source="prebuild", scope="fpga"):
     """Collect or reuse methods. Only complete snapshots become public scenarios."""
     if force and process_only:
         raise ValueError("--force cannot be used with --process-only")
     if image_source not in IMAGE_SOURCES:
         raise ValueError(f"Unknown FPGA image source: {image_source}")
+    if scope not in ("main", "fpga", "all"):
+        raise ValueError(f"Unknown FPGA scope: {scope}")
+    if scope == "all" and manual_comparison(root):
+        scope = "fpga"
     if crosscheck:
+        scope = "crosscheck"
         if tuple(cases) != ("scenario-2",) or (methods and tuple(methods) != CROSSCHECK_METHODS):
             raise ValueError("FPGA crosscheck requires scenario-2/bbm and scenario-2/dt")
         methods = CROSSCHECK_METHODS
@@ -431,10 +527,9 @@ def run_fpga(root, cases, *, dry_run=False, process_only=False, methods=None,
     if methods is not None and (len(cases) != 1 or not methods or
                                 not set(methods).issubset(VARIANTS[cases[0]])):
         raise ValueError("Select valid FPGA methods for a single scenario")
-    plans, profiles = plan_fpga(root, cases, dry_run, process_only, methods, force, crosscheck, image_source)
+    plans, profiles = plan_fpga(root, cases, dry_run, process_only, methods, force, scope, image_source)
     if dry_run:
         return
-    from ..common.fpga.port_utilization_data import load_port_cycle_data
 
     source = root / "fpga"
     runtime = load_runtime(root) if profiles else source
@@ -447,11 +542,13 @@ def run_fpga(root, cases, *, dry_run=False, process_only=False, methods=None,
 
     for case, plan in plans.items():
         current, history, previous = plan.current, plan.history, plan.previous
-        pending, cached = plan.pending, plan.cached
+        pending, cached = list(plan.pending), plan.cached
         if not pending:
             if crosscheck:
                 link_comparison(root, previous)
             elif plan.complete and current.resolve() != previous:
+                if scope in ("fpga", "all"):
+                    validate_ports(case, previous, cached)
                 switch_link(current, previous)
             continue
         history.mkdir(parents=True, exist_ok=True)
@@ -459,27 +556,30 @@ def run_fpga(root, cases, *, dry_run=False, process_only=False, methods=None,
         print(f"FPGA run: {run}", flush=True)
         legacy = previous is not None and previous.parent != history
         decoder_source = runtime
-        if process_only and not (source / "post-process.sh").is_file():
+        if not (runtime / "post-process.sh").is_file():
             decoder_source = previous / (pending[0] if legacy else ".decoder")
         decoder = save_decoder(decoder_source, run, verify=decoder_source != source)
-        for method in cached:
-            shutil.copytree(previous / method, run / method, copy_function=os.link)
-        config = import_module(f"scripts.appendix.fpga-supplement.{case}.config").PORT_UTILIZATION_CONFIG
+        if process_only:
+            for method, job in plan.pending.items():
+                check_files(plan.raw(method), job.reuse)
+        for method in cached + plan.partial:
+            if legacy:
+                reuse_capture(plan.raw(method), run / method / "run", probe_files(
+                    (previous / method / "hbswitch_dbg.tcl").read_text(), VARIANTS[case][method]["trace_debug"]))
+            else:
+                shutil.copytree(previous / method, run / method, copy_function=os.link)
+        # When extending an earlier run, an interruption must not hide the
+        # original probes of methods that are still waiting for the board.
+        save_progress = not process_only and (not force or not previous)
+        if save_progress:
+            for method in pending[1:]:
+                if plan.pending[method].reuse:
+                    shutil.copytree(previous / method, run / method, copy_function=os.link)
         ready = list(cached)
         for method in pending:
-            record = run_method(case, method, runtime, decoder, run, plan, process_only, scripts)
-            # Keep validated methods if a later board operation fails. Never switch
-            # the public scenario or comparison until its entire set is ready.
+            run_method(case, method, runtime, decoder, run, plan, scripts, scope, ready)
             ready.append(method)
-            selected = [pair for pair in config["methods"] if pair[0] in ready]
-            load_port_cycle_data({**config, "methods": selected}, run)
-            if crosscheck:
-                validate_comparison(run, (method,))
-            if record:
-                output = run / method
-                record["files"] = capture_files(output, VARIANTS[case][method])
-                (output / ".capture.json").write_text(json.dumps(record), encoding="utf-8")
-            if not process_only and (not force or not previous) and method != pending[-1]:
+            if save_progress and method != pending[-1]:
                 switch_link(history / ".available", run)
 
         if crosscheck:

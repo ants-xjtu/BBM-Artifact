@@ -29,8 +29,7 @@ def processing(scene, jobs, *, methods=(), source=None, output=None):
     source = source or ns3.raw_root(ROOT / "ns3", scene)
     output = output or RESULTS / NS3_EVALUATION / scene
     if scene in BACKBONE:
-        flags = (["--segment-us", "400", "--input-bin-us", "400", "--link-gbps", "50",
-                  "--port-count", "128", "--test-name", "star-sim-backbone-trace"]
+        flags = (["--segment-us", "400", "--link-gbps", "50", "--port-count", "128"]
                  if scene == "mawi-trace" else [])
         tool = "process_backbone_summary_data.py"
         args = ["--results-root", source, "--parallel", jobs, *flags]
@@ -38,8 +37,7 @@ def processing(scene, jobs, *, methods=(), source=None, output=None):
             args.extend(["--bm", *methods])
     elif scene == "leaf-spine-ai":
         tool = "summarize_leaf_spine_ai_workload.py"
-        args = [source, "--topology-regex", f"^{ai.TOPOLOGY}$", "--workers", jobs,
-                "--scenario-regex", "^alltoallv-leaf-balanced64-skew08-msg(32|64|128|256)mb$"]
+        args = [source, "--workers", jobs]
     else:
         raise ValueError(f"unsupported ns-3 case: {scene}")
     return [sys.executable, tools / tool, *args, "--output-dir", output]
@@ -187,7 +185,8 @@ def run_plan(tasks, args):
             print(f"[fpga {done + 1}–{done + len(batch)}/{len(tasks)}] {', '.join(cases)}", flush=True)
             runner.run_fpga(ROOT, cases, dry_run=args.dry_run, process_only=args.process_only,
                             methods=(args.method,) if args.method else None, force=args.force,
-                            image_source=args.fpga_images)
+                            image_source=args.fpga_images,
+                            scope=args.case if args.case in ("main", "all") else "fpga")
             done += len(batch)
             continue
         for task in batch:

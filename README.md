@@ -129,6 +129,12 @@ and summary scripts. Each script schedules its own work. For example,
 `python run.py --case ns3-main -j 8` runs the three workloads in sequence
 with up to eight simulations at a time within each workload.
 
+The [ns-3 commands](scripts/execution/ns3.py) use the pinned scripts' default
+load and message-size grids. A partial retry specifies the missing points.
+The runner sets the policy list and the two backbone output paths. SNDlib
+also pins the first hourly XML file to September 1, 2012 at 00:00 and keeps
+the generated matrices in a cache keyed by their inputs.
+
 Starting `all` from an empty results tree needs **374
 ns-3 simulations and 15 FPGA scenario/method combinations**. The main
 experiments use 132 simulations. The sweep needs 260 results and shares
@@ -136,7 +142,8 @@ experiments use 132 simulations. The sweep needs 260 results and shares
 and reuses the Scenario 2 BBM and DT captures.
 
 The runner checks each ns-3 policy and load or message size separately.
-For FPGA it checks each scenario and method. Keep the completion records
+For FPGA it checks the required signals for each scenario and method.
+Keep the completion records
 (`.bbm-complete.json` for ns-3 and `.capture.json` for FPGA) with the raw
 files. A normal run repeats experiments that lack matching records.
 Use `--process-only` to reprocess older raw data without these records.
@@ -334,13 +341,37 @@ python build_bitstreams.py --case scenario-3 --method route-admin
 ### Run FPGA experiments
 
 Each scenario selects all methods in its [table row](#choose-an-experiment).
-Use `--method` with a single scenario to request one capture. Preview either
+Use `--method` with a single scenario to request one method. Preview either
 selection without hardware, submodules or bitstreams.
 
 ```bash
 python run.py --case scenario-1 --dry-run
 python run.py --case scenario-2 --method bbm --dry-run
 ```
+
+The preview lists the [signals required by each figure](scripts/fpga/measurements.py).
+Each method calls `fpga/run.sh` once with all missing signals. Each distinct
+ILA index takes one board capture. The following counts assume an empty cache
+and the current FPGA runtime.
+
+| Selection | Scenario 1 | Scenario 2 | Scenario 3 | Scenario 4 | Total captures |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `main` | 15 | 12 | 18 | 13 | 58 |
+| `fpga` or the four individual scenarios | 41 | 30 | 46 | 25 | 142 |
+| `crosscheck --platform fpga` | 0 | 6 | 0 | 0 | 6 |
+| `all` | 41 | 33 | 46 | 25 | 145 |
+
+`main` collects the counters for Figures 3–7 and 10–13. Running `fpga`
+afterward adds 84 captures for Figures 31–34. The comparison needs SRAM
+and DRAM occupancy plus one packed throughput signal per method for BBM
+and DT. After `fpga`, just three of these six signals remain to collect.
+`all` collects them during Scenario 2.
+
+With matching images and runtime, the runner combines verified raw probes
+with new measurements and regenerates missing decoded tables offline.
+`--force` recaptures the requested signals. `--process-only` requires
+all raw signals for the selection to be present. The previous runtime
+bundle always captures its fixed set of 49 or 50 probes per method.
 
 **A live run reprograms the FPGA.** Keep the Python environment active, put
 `vivado` and `tclsh` on `PATH`, and connect exactly one hardware target with one XCU50
@@ -457,8 +488,9 @@ For `crosscheck`, [run the comparison](#compare-ns-3-and-fpga-measurements)
 or put the ns-3 tables under `results/appendix/crosscheck/ns3/`.
 Dedicated FPGA captures under
 `results/appendix/crosscheck/fpga/{bbm,dt}/` take precedence. Without them, the
-plotter uses the scenario 2 BBM and DT experiments following the same directory
-selection rules.
+plotter looks for the same inputs in the Scenario 2 BBM and DT directories.
+If the comparison counters are missing, use
+`python run.py --case crosscheck --platform fpga` to collect them.
 
 With `--case all`, `plot.py` reports and skips missing FPGA scenarios and
 comparisons. Other selections require their inputs. Incomplete captures

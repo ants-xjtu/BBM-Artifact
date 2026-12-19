@@ -94,6 +94,39 @@ def _sha(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
+def _schema1_command(ns3, kind, command, runner_hash):
+    """Keep existing completion digests when omitting defaults from the CLI.
+
+    Schema 1 stores only a digest. Expand the known defaults for fingerprinting
+    only, and only for the exact native scripts that supplied those defaults.
+    """
+    pinned = {
+        "mawi-trace": "6b207e2d3f785a33b01d6f17b6a6601ff5f21c4d21786f1a81d5ae21bc486e8d",
+        "sndlib": "89a37bae1ccd643cf4ce4332842f8a6463904ea505761e6f6af8b830f160f0b3",
+        "leaf-spine-ai": "649fc461ed0312f0852da862469bdae4c28020c0b827f8a28fe2547b39a5d71a",
+    }
+    if kind not in pinned or runner_hash != pinned[kind]:
+        return command
+    base = [f"./{PROGRAMS[kind][0]}"]
+    if kind == "leaf-spine-ai" and command == base:
+        return base + ("--workloads alltoallv --group-mode leaf-balanced64 --alltoallv-skew 0.8 "
+                       "--num-rounds 1 --bm-profile-labels 0 --enable-tracing 0").split()
+    shared = ("--enable-baseline --no-summary-data --port-count 128 --flow-start-mode random "
+              "--flow-start-mean-us 20 --enable-tracing 1 --pkt-size 996").split()
+    if kind == "mawi-trace" and command == base:
+        traces = ns3 / "examples/hybrid-buffer" / BACKBONE / "traces"
+        options = ("--skip-generate 1 --destination-key prefix-ecmp --ecmp-width 8 "
+                   "--hash-time-slice-us 400 --segment-us 400 --input-bin-us 400 "
+                   "--link-gbps 50 --num-segments 128").split()
+        return [*base, "--trace-root", str(traces), *options, *shared]
+    if kind == "sndlib" and len(command) == 3 and command[:2] == [*base, "--epoch-xml"]:
+        options = ("--aggregate-epochs --aggregate-epoch-count 720 --epoch-sample-count 1 "
+                   "--epoch-duration-us 400 --matrix-mode group_weighted --group-hash-mode direct "
+                   "--port-rate-gbps 50").split()
+        return [*base, "--kind", "brain", *command[1:], *options, *shared]
+    return command
+
+
 def signature(ns3: Path, kind: str, method: str, point: int | None, settings: tuple[str, ...]) -> str:
     """Fingerprint one canonical single-method, single-point invocation."""
     environment = ["NS_ATTRIBUTE_DEFAULT", "NS_GLOBAL_VALUE"]
@@ -114,6 +147,7 @@ def signature(ns3: Path, kind: str, method: str, point: int | None, settings: tu
         else:
             command.append(arg)
     files = [(str(path.relative_to(ns3)), _hash(path)) for path in _inputs(ns3, kind, point)]
+    command = _schema1_command(ns3, kind, command, files[0][1])
     if kind == "sndlib":
         files.append(("sndlib-matrix", sndlib_matrix_id(ns3)))
     return _sha([1, kind, method, point, command, {k: os.getenv(k) for k in environment}, files])

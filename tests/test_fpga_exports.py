@@ -41,6 +41,20 @@ class ExportTests(unittest.TestCase):
         _write_buffer_summary(self.dt, self.root)
         self.assertEqual(read_dropped(self.root).dropped_bytes.tolist(), [0, 81920, 81920])
 
+    def test_scenario_exports_allow_only_unused_counters_to_be_absent(self):
+        (self.dt / "tm_dropped_pkts.csv").unlink()
+        _write_buffer_summary(self.dt, self.root, case="scenario-1")
+        table = pd.read_csv(self.root / "buffer-summary.csv")
+        self.assertEqual(list(table), ["sample", "sram_cells", "dram_cells"])
+        with self.assertRaises(FileNotFoundError):
+            _write_buffer_summary(self.dt, self.root, case="scenario-2")
+        bbm = self.root / "bbm"
+        bbm.mkdir()
+        _write_buffer_summary(bbm, bbm, case="scenario-2")
+        self.assertFalse((bbm / "buffer-summary.csv").exists())
+        with self.assertRaises(FileNotFoundError):
+            _write_buffer_summary(bbm, bbm, case="scenario-3")
+
     def test_mixed_capture_preserves_sample_zero_in_archive(self):
         for stem in ("sram_usage", "dram_usage", "total_dropped_pkt"):
             (self.dt / f"{stem}.csv").write_text(

@@ -8,7 +8,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from scripts.cases import BACKBONE
-from scripts.evaluation.ns3 import ai
+from scripts.evaluation.ns3 import ai, backbone
 from . import state
 from .planner import MOTIVATION, Task, batches
 
@@ -39,7 +39,7 @@ def raw_directory(ns3, scene, method, point):
 
 
 def simulation(ns3, task, jobs, matrix_id=None):
-    """Pass exactly one list per flag, including the native 'varients' spelling."""
+    """Use the pinned runners' default grids except when resuming a subset."""
     scene = task.scenario
     methods = " ".join(task.methods)
     points = " ".join(map(str, task.points))
@@ -47,44 +47,49 @@ def simulation(ns3, task, jobs, matrix_id=None):
         return ["./run-motivation.sh", "--programs", MOTIVATION, "--bms", methods,
                 "--max-parallel", jobs]
     if scene == "leaf-spine-ai":
-        return [f"./run-leaf-spine-ai-workload-{ai.TOPOLOGY}.sh", "--workloads", "alltoallv",
-                "--group-mode", "leaf-balanced64", "--message-size-mb", points,
-                "--alltoallv-skew", "0.8", "--bms", methods, "--num-rounds", "1",
-                "--bm-profile-labels", "0", "--enable-tracing", "0", "--max-parallel", jobs]
+        cmd = [f"./run-leaf-spine-ai-workload-{ai.TOPOLOGY}.sh", "--bms", methods,
+               "--max-parallel", jobs]
+        if task.points != ai.MESSAGE_SIZES:
+            cmd.extend(["--message-size-mb", points])
+        return cmd
 
-    group = "themis-varients" if task.group == "themis-sweep" else "baseline"
-    common = [f"--enable-{group}", f"--{group}-bm", methods, "--no-summary-data",
-              "--parallel", jobs, "--port-count", "128", "--flow-start-mode", "random",
-              "--flow-start-mean-us", "20", "--enable-tracing", "1", "--pkt-size", "996"]
-    example = ns3 / "examples/hybrid-buffer"
-    star = example / "star-sim-backbone-tests"
+    # Both scripts enable the baseline by default and skip summaries unless plotting.
+    # The native sweep option uses the spelling "varients".
     base = ns3 / "results/star-sim-backbone" / BACKBONE_PATHS[scene].parts[0]
+    common = ["--run-root", base, "--parallel", jobs]
+    if task.group == "themis-sweep":
+        common.extend(["--enable-themis-varients", "--themis-varients-bm", methods])
+    else:
+        common.extend(["--baseline-bm", methods])
     if scene == "sndlib":
+        # Omitting the start XML would select a random 720-hour BRAIN window.
+        example = ns3 / "examples/hybrid-buffer"
         matrix = example / "sndlib/directed-brain-1hour-over-375day/demandMatrix_1min_20120901-0000_brain.xml"
+        cmd = ["./run-star-sim-backbone-traffic-matrix.sh", *common, "--epoch-xml", matrix,
+               "--matrix-prepare-parallel", jobs]
         if matrix_id:
-            common.extend(["--matrix-base", star / "traffic-matrix" / matrix_id])
-        return ["./run-star-sim-backbone-traffic-matrix.sh", "--run-root", base,
-                "--kind", "brain", "--epoch-xml", matrix, "--aggregate-epochs",
-                "--aggregate-epoch-count", "720", "--epoch-sample-count", "1",
-                "--epoch-duration-us", "400", "--matrix-prepare-parallel", jobs,
-                "--matrix-mode", "group_weighted",
-                "--group-hash-mode", "direct", "--port-rate-gbps", "50", "--loads", points, *common]
-    return ["./run-star-sim-backbone-pcap-trace.sh", "--run-root", base,
-            "--trace-root", star / "traces", "--skip-generate", "1",
-            "--destination-key", "prefix-ecmp", "--ecmp-width", "8",
-            "--hash-time-slice-us", "400", "--segment-us", "400",
-            "--input-bin-us", "400", "--link-gbps", "50", "--num-segments", "128",
-            "--start-load-percent", task.points[0], "--end-load-percent", task.points[-1],
-            "--step-load-percent", "10", *common]
+            cmd.extend(["--matrix-base", example / "star-sim-backbone-tests/traffic-matrix" / matrix_id])
+        if task.points != backbone.LOADS:
+            cmd.extend(["--loads", points])
+        return cmd
+    cmd = ["./run-star-sim-backbone-pcap-trace.sh", *common]
+    if task.points[0] != backbone.LOADS[0]:
+        cmd.extend(["--start-load-percent", task.points[0]])
+    if task.points[-1] != backbone.LOADS[-1]:
+        cmd.extend(["--end-load-percent", task.points[-1]])
+    return cmd
 
 
 def execute(ns3, command, dry_run):
     args = list(map(str, command))
     print("+", shlex.join(args), flush=True)
     if not dry_run:
-        # Native AI environment overrides can otherwise turn --bms into a cross product.
+        # Keep the native AI defaults independent of caller overrides. Layer-specific
+        # lists would also turn --bms into a cross product.
         env = os.environ.copy()
-        for key in ("LEAF_BMS", "SPINE_BMS", "GROUP_MODE_LIST", "TOPOLOGY_YAML"):
+        for key in ("LEAF_BMS", "SPINE_BMS", "GROUP_MODE", "GROUP_MODE_LIST", "TOPOLOGY_YAML",
+                    "WORKLOADS", "MESSAGE_SIZE_MB", "ALLTOALLV_SKEW", "NUM_ROUNDS",
+                    "BM_PROFILE_LABELS", "ENABLE_TRACING"):
             env.pop(key, None)
         subprocess.run(args, cwd=ns3, check=True, env=env)
 
