@@ -97,6 +97,14 @@ python run.py --case all --fpga-images rebuild
 
 After `run.py` succeeds, plot the measurements from `results/` and `fpga/results/`.
 
+For each FPGA method, `run.py` calls `run.sh` to save the raw ILA CSVs in
+`fpga/results/scenario-N/<method>/run/`, then `post-process.sh` to write the
+decoded CSVs in `fpga/results/scenario-N/<method>/`. The independent crosscheck
+uses `results/appendix/crosscheck/fpga/{bbm,dt}/` with the same layout.
+Live runs replace the selected methods' measurements in place. To decode
+existing captures without programming the board, use, for example,
+`python run.py --case scenario-2 --method bbm --process-only`.
+
 The main ns-3 results use one CSV per workload under `results/evaluation/ns3/`.
 Figure 14 reads `bm-summary.csv` for MAWI and SNDlib. Figures 15 and 16 use
 `leaf-spine-ai/ai-workload-summary.csv`. For Figure 17, `run.py` extracts the

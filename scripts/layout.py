@@ -56,21 +56,15 @@ def crosscheck_directory(data):
     return local
 
 
-def shared_comparison_link(data):
-    """Recognize the old publisher's pointer so it can be replaced after capture."""
-    link = data / CROSSCHECK / "fpga/.current"
-    if not link.is_symlink():
-        return False
-    target = link.resolve()
-    return target.parent == data.parent / "fpga/results/.runs/scenario-2" and target.name.startswith("run-")
-
-
 def crosscheck_captures(data):
     """Local runs require independent captures. The paper archive predates that split."""
     dedicated = crosscheck_directory(data) / "fpga"
-    if data.name == "results" and shared_comparison_link(data):
-        raise FileNotFoundError("Legacy crosscheck links point to Scenario 2. "
-                                "Run python run.py --case crosscheck --platform fpga first.")
+    if data.name == "results":
+        # Only the CSVs being read matter. An unused legacy pointer can remain after an upgrade.
+        shared = data.parent / "fpga/results/.runs/scenario-2"
+        if any(p.is_symlink() and p.resolve().is_relative_to(shared) for p in dedicated.glob("*/*.csv")):
+            raise FileNotFoundError("Move the old Scenario 2 CSV links aside, then run "
+                                    "python run.py --case crosscheck --platform fpga.")
     if data.name == "results" or has_capture(dedicated):
         return {method: dedicated / method for method in ("bbm", "dt")}
     return {

@@ -141,7 +141,8 @@ def arguments():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--process-only", action="store_true",
                       help="Reprocess saved records without simulation, compilation or board access.")
-    mode.add_argument("--force", action="store_true", help="Rerun completed points once per plan.")
+    mode.add_argument("--force", action="store_true",
+                      help="Rerun completed ns-3 points. Live FPGA runs always recapture selected methods.")
     parser.add_argument("--dry-run", action="store_true", help="Preview the plan without running it.")
     parser.add_argument("-j", "--jobs", type=int,
                         help=f"Concurrency limit passed to each ns-3 script (default: {DEFAULT_JOBS}).")
@@ -197,7 +198,7 @@ def run_queue(tasks, args, *, stop=None):
             cases = tuple(dict.fromkeys(task.scenario for task in batch))
             print(f"[fpga {done + 1}–{done + len(batch)}/{len(tasks)}] {', '.join(cases)}", flush=True)
             runner.run_fpga(ROOT, cases, dry_run=args.dry_run, process_only=args.process_only,
-                            methods=(args.method,) if args.method else None, force=args.force,
+                            methods=(args.method,) if args.method else None,
                             image_source=args.fpga_images,
                             scope="main" if args.case == "main" else "fpga", **cancellation)
             done += len(batch)
@@ -216,7 +217,7 @@ def run_queue(tasks, args, *, stop=None):
             else:
                 runner.run_fpga(ROOT, (task.scenario,), dry_run=args.dry_run,
                                 process_only=args.process_only, methods=task.methods,
-                                force=args.force, crosscheck=True, image_source=args.fpga_images,
+                                crosscheck=True, image_source=args.fpga_images,
                                 **cancellation)
     if planned:
         action = "to run" if args.dry_run else "run"

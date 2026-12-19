@@ -142,8 +142,14 @@ class LayoutTests(unittest.TestCase):
                 tuple(plot.available_cases(("crosscheck",), data))
             dedicated.mkdir()
             (dedicated / ".current").symlink_to(root / "fpga/results/.runs/scenario-2/run-old")
+            (dedicated / "bbm").mkdir()
+            table = dedicated / "bbm/sram_buffer_usage.csv"
+            table.symlink_to("../.current/bbm/sram_buffer_usage.csv")
             with self.assertRaisesRegex(FileNotFoundError, "--case crosscheck --platform fpga"):
                 layout.crosscheck_captures(data)
+            table.unlink()
+            table.write_text("independent")
+            self.assertEqual(layout.crosscheck_captures(data)["bbm"], table.parent)
             self.assertEqual(tuple(plot.available_cases((case,), data)), (case,))
             # Quick-start must never borrow measurements from the FPGA checkout.
             with self.assertRaisesRegex(FileNotFoundError, "no FPGA inputs"):
@@ -315,7 +321,7 @@ class LayoutTests(unittest.TestCase):
             run.ROOT / "ns3/results/star-sim-motivation/star-sim-motivation-02",
             "--output-dir", run.RESULTS / layout.CROSSCHECK / "ns3",
         ])
-        shared = dict(dry_run=True, process_only=True, force=False, image_source="prebuild")
+        shared = dict(dry_run=True, process_only=True, image_source="prebuild")
         self.assertEqual(run_fpga.call_args_list, [
             call(run.ROOT, tuple(FPGA), methods=None, scope="fpga", **shared),
             call(run.ROOT, ("scenario-2",), methods=("bbm", "dt"), crosscheck=True, **shared),

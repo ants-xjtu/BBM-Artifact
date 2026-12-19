@@ -2,84 +2,69 @@
   "scenario-1": {
     "bbm": {
       "branch": "scenario_1_bbm_v2",
-      "commit": "9547c6ba4c56aed08f9d118821a545ea544603e2",
-      "trace_debug": true
+      "commit": "9547c6ba4c56aed08f9d118821a545ea544603e2"
     },
     "dt": {
       "branch": "scenario_1_dt_v2",
-      "commit": "a9e6c73c51c0ae2cd4e065a7acc1e838a7b1808f",
-      "trace_debug": true
+      "commit": "a9e6c73c51c0ae2cd4e065a7acc1e838a7b1808f"
     },
     "dt-2d2s": {
       "branch": "scenario_1_2d2s_v2",
-      "commit": "72860f062ebeb8d5530bed9128c9169366f4185d",
-      "trace_debug": false
+      "commit": "72860f062ebeb8d5530bed9128c9169366f4185d"
     }
   },
   "scenario-2": {
     "bbm": {
       "branch": "scenario_2_bbm_v2",
-      "commit": "1505a4e35f4e4eb4082997a488c61351c090b827",
-      "trace_debug": true
+      "commit": "1505a4e35f4e4eb4082997a488c61351c090b827"
     },
     "dt": {
       "branch": "scenario_2_dt_v2",
-      "commit": "0ba1a30f11144c1d22b3dda31b73de40f547c68a",
-      "trace_debug": true
+      "commit": "0ba1a30f11144c1d22b3dda31b73de40f547c68a"
     },
     "small_dram": {
       "branch": "scenario_2_small_dram_v2",
-      "commit": "3b050fd79df0d620877d0368e2151fd6095c366e",
-      "trace_debug": true
+      "commit": "3b050fd79df0d620877d0368e2151fd6095c366e"
     },
     "large_dram": {
       "branch": "scenario_2_large_dram_v2",
-      "commit": "69589df8f649cf9b015855708a43848653e5bf25",
-      "trace_debug": true
+      "commit": "69589df8f649cf9b015855708a43848653e5bf25"
     }
   },
   "scenario-3": {
     "bbm": {
       "branch": "scenario_3_bbm_v2",
-      "commit": "d2ba73a8797bfc1d67b2ab1bf372d8857ece1f63",
-      "trace_debug": true
+      "commit": "d2ba73a8797bfc1d67b2ab1bf372d8857ece1f63"
     },
     "dt": {
       "branch": "scenario_3_dt_v2",
-      "commit": "f6e42583a06c7a42b064ff3d3448d9a20da23309",
-      "trace_debug": true
+      "commit": "f6e42583a06c7a42b064ff3d3448d9a20da23309"
     },
     "dt-1d2s": {
       "branch": "scenario_3_1d2s_v2",
-      "commit": "32bbc8e229cfc1b985134f53b219e784c6f77942",
-      "trace_debug": true
+      "commit": "32bbc8e229cfc1b985134f53b219e784c6f77942"
     },
     "dt-2d1s": {
       "branch": "scenario_3_2d1s_v2",
-      "commit": "88b27e00c1a96a3c8a3760560da242a450e62df5",
-      "trace_debug": true
+      "commit": "88b27e00c1a96a3c8a3760560da242a450e62df5"
     },
     "route-admin": {
       "branch": "scenario_3_route_admin",
-      "commit": "871006d6fd3053319251c345f73839e4ce380bdf",
-      "trace_debug": true
+      "commit": "871006d6fd3053319251c345f73839e4ce380bdf"
     }
   },
   "scenario-4": {
     "bbm": {
       "branch": "scenario_4_bbm_v2",
-      "commit": "de92314c3b9c81ccb03fb143d31ab27a2227b046",
-      "trace_debug": false
+      "commit": "de92314c3b9c81ccb03fb143d31ab27a2227b046"
     },
     "dt": {
       "branch": "scenario_4_dt_v2",
-      "commit": "2faba2735a95848268d045b4104b3b7720016f63",
-      "trace_debug": true
+      "commit": "2faba2735a95848268d045b4104b3b7720016f63"
     },
     "dt-2d": {
       "branch": "scenario_4_2d_v2",
-      "commit": "1dbbef81ab11d40b1b2635f5ba902b191eb2fd62",
-      "trace_debug": true
+      "commit": "1dbbef81ab11d40b1b2635f5ba902b191eb2fd62"
     }
   }
 }
