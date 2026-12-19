@@ -36,8 +36,8 @@ def _aligned(left: pd.DataFrame, right: pd.DataFrame, path: Path) -> None:
 
 
 def _write_buffer_summary(source: Path, target: Path, *, case: str | None = None) -> None:
-    # Figure 11 uses per-queue occupancy. Only a combined crosscheck run
-    # also needs aggregate BBM occupancy for this scenario.
+    # Figure 11 uses per-queue occupancy. Preserve aggregate BBM occupancy
+    # when converting older archives that also include it.
     if case == "scenario-2" and source.name == "bbm":
         usage_files = ("buffer-summary.csv", "sram_buffer_usage.csv", "dram_buffer_usage.csv",
                        "sram_usage.csv", "dram_usage.csv")

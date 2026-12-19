@@ -94,10 +94,10 @@ class ExecutionTests(unittest.TestCase):
                     def capture(root, cases, **kwargs):
                         self.assertEqual(kwargs["process_only"], process_only)
                         self.assertEqual(kwargs["dry_run"], dry_run)
+                        self.assertEqual(kwargs.get("crosscheck", False), cases == ("scenario-2",))
                         record(cases)
 
                     with redirect_stdout(StringIO()), patch.object(run.runner, "run_fpga", capture), \
-                            patch.object(run.runner, "publish_crosscheck", lambda *_: record("reuse")), \
                             patch.object(ns3, "simulate", lambda _, task, *a: record(("run", task))), \
                             patch.object(run, "summarize", lambda task, _: record(("summary", task))):
                         run.run_plan(tasks, args)
@@ -109,7 +109,7 @@ class ExecutionTests(unittest.TestCase):
                                 expected.append(("run", task))
                             expected.append(("summary", task))
                         elif task.group == "crosscheck":
-                            expected.append("reuse" if case == "all" else ("scenario-2",))
+                            expected.append(("scenario-2",))
                         elif tuple(FPGA) not in expected:
                             expected.append(tuple(FPGA))
                     self.assertEqual(calls, expected)

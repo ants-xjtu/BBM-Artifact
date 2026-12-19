@@ -14,7 +14,7 @@ import sys
 from tempfile import TemporaryDirectory, mkdtemp
 
 from ..appendix.crosscheck.config import CROSSCHECK_CONFIG, CROSSCHECK_METHODS
-from ..layout import CROSSCHECK
+from ..layout import CROSSCHECK, shared_comparison_link
 from .measurements import decoded_files, port_config, signals_for
 
 VARIANTS = json.loads(Path(__file__).with_name("variants.json").read_text(encoding="utf-8"))
@@ -198,14 +198,15 @@ def capture_files(output, probes, tables):
     return {name: file_version(output / name) for name in files}
 
 
-def saved_record(case, method, previous, runtime, images):
+def saved_record(plan, method, runtime, images):
     """Check provenance before reusing any part of a previous capture."""
-    if previous is None:
+    if plan.previous is None:
         return None
-    output = previous / method
+    output = plan.previous / method
     try:
         record = json.loads((output / ".capture.json").read_text(encoding="utf-8"))
-        if (record["case"], record["method"], record["variant"]) != (case, method, VARIANTS[case][method]):
+        expected = (plan.history.name, method, VARIANTS[plan.case][method])
+        if (record["case"], record["method"], record["variant"]) != expected:
             return None
         if not isinstance(record["files"], dict):
             return None
@@ -241,15 +242,21 @@ def managed_run(link, history):
     return None
 
 
-def scenario_paths(root, case, process_only):
+def scenario_paths(root, case, process_only, *, crosscheck=False):
     results = root / "fpga/results"
-    current = results / case
-    history = results / ".runs" / case
+    experiment = "crosscheck" if crosscheck else case
+    history = results / ".runs" / experiment
     if history.resolve() != history:
-        raise ValueError(f"Refusing to publish through a linked results directory for {case}")
-    published = managed_run(current, history)
+        raise ValueError(f"Refusing to publish through a linked results directory for {experiment}")
+    if crosscheck:
+        current = root / "results" / CROSSCHECK / "fpga/.current"
+        # Leave old managed links intact until both independent captures succeed.
+        published = None if shared_comparison_link(root / "results") else managed_run(current, history)
+    else:
+        current = results / case
+        published = managed_run(current, history)
     previous = managed_run(history / ".available", history) or published
-    if process_only and not previous:
+    if process_only and not previous and not crosscheck:
         # Older runner versions saved per-method scripts and results/run/.
         legacy = root / "results/fpga-runs" / case / "current"
         previous = managed_run(legacy, legacy.parent)
@@ -281,9 +288,7 @@ def validate_comparison(directory, methods=CROSSCHECK_METHODS):
 def manual_comparison(root, force=False):
     """Preserve hand-supplied exports, including links to external datasets."""
     directory = root / "results" / CROSSCHECK / "fpga"
-    history = root / "fpga/results/.runs/scenario-2"
     if directory.resolve() == directory:
-        managed_run(directory / ".current", history)
         for method in CROSSCHECK_METHODS:
             folder = directory / method
             if folder.is_symlink() or (folder.exists() and not folder.is_dir()):
@@ -319,19 +324,6 @@ def link_comparison(root, run):
     print(f"Published FPGA comparison from {run} to {directory}", flush=True)
 
 
-def publish_crosscheck(root, dry_run=False):
-    """Bind a just-completed scenario 2 without recapturing or decoding it."""
-    if dry_run:
-        print("Reuse scenario-2/bbm and scenario-2/dt for the FPGA comparison")
-        return
-    if not manual_comparison(root):
-        current, history, _ = scenario_paths(root, "scenario-2", False)
-        run = managed_run(current, history)
-        if not run:
-            raise FileNotFoundError(f"No complete FPGA scenario at {current}")
-        link_comparison(root, run)
-
-
 @dataclass
 class MethodPlan:
     images: Path
@@ -347,6 +339,7 @@ class MethodPlan:
 
 @dataclass
 class ScenarioPlan:
+    case: str
     current: Path
     history: Path
     previous: Path | None
@@ -356,17 +349,19 @@ class ScenarioPlan:
 
     @property
     def complete(self):
-        return len(self.pending) + len(self.cached) == len(VARIANTS[self.current.name])
+        return len(self.pending) + len(self.cached) == len(VARIANTS[self.case])
 
     def raw(self, method):
+        if self.previous is None and self.history.name == "crosscheck":
+            return self.history / ".available" / method / "run"
         previous = self.previous or self.current
         legacy = self.previous and previous.parent != self.history
         return previous / method / ("results/run" if legacy else "run")
 
 
 def plan_method(plan, method, runtime, images, scope, selected, force, process_only):
-    """Keep compatible raw signals across main, supplementary and comparison runs."""
-    case = plan.current.name
+    """Reuse verified probes only within the same experiment."""
+    case = plan.case
     debug = VARIANTS[case][method]["trace_debug"]
     template = runtime / "hbswitch_dbg.tcl"
     if not template.is_file() and plan.previous:
@@ -378,7 +373,7 @@ def plan_method(plan, method, runtime, images, scope, selected, force, process_o
     possible = probe_files(script, debug)
     required = ([f"{name}.csv" for name in signals_for(case, method, scope)]
                 if selective else possible)
-    record = saved_record(case, method, plan.previous, None if process_only else runtime, images)
+    record = saved_record(plan, method, None if process_only else runtime, images)
     verified = []
     ready = False
     if record:
@@ -391,7 +386,7 @@ def plan_method(plan, method, runtime, images, scope, selected, force, process_o
         if ready:
             plan.cached.append(method)
             if selected:
-                print(f"Reusing {case}/{method} from {plan.previous}", flush=True)
+                print(f"Reusing {plan.history.name}/{method} from {plan.previous}", flush=True)
         elif verified or (process_only and plan.raw(method).is_dir()):
             plan.partial.append(method)
         return
@@ -419,10 +414,13 @@ def plan_fpga(root, cases, dry_run, process_only, methods, force, scope, image_s
     profiles = set()
     rounds = 0
     for case in cases:
-        current, history, previous = scenario_paths(root, case, process_only)
-        plan = ScenarioPlan(current, history, previous)
+        comparison = scope == "crosscheck"
+        current, history, previous = scenario_paths(root, case, process_only, crosscheck=comparison)
+        plan = ScenarioPlan(case, current, history, previous)
         plans[case] = plan
         for method, variant in VARIANTS[case].items():
+            if comparison and method not in CROSSCHECK_METHODS:
+                continue
             images = root / "bitstreams" / case / method / image_source
             selected = methods is None or method in methods
             plan_method(plan, method, runtime, images, scope, selected, force, process_only)
@@ -432,7 +430,7 @@ def plan_fpga(root, cases, dry_run, process_only, methods, force, scope, image_s
             if job.acquire:
                 profiles.add(variant["trace_debug"])
                 rounds += len(job.acquire)
-                print(f"{case}/{method} ({image_source}): {images}/hb_switch.{{bit,ltx}} "
+                print(f"{history.name}/{method} ({image_source}): {images}/hb_switch.{{bit,ltx}} "
                       f"({len(job.acquire)} captures)", flush=True)
                 if dry_run:
                     args = selectors(job.acquire) if job.selective else []
@@ -441,9 +439,9 @@ def plan_fpga(root, cases, dry_run, process_only, methods, force, scope, image_s
                     check_files(images, PAIR)
             else:
                 raw = plan.raw(method)
-                print(f"{case}/{method} (process-only): {raw}", flush=True)
+                print(f"{history.name}/{method} (process-only): {raw}", flush=True)
                 if not dry_run and not raw.is_dir():
-                    raise FileNotFoundError(f"No saved FPGA run at {raw}. Run --case {case} first.")
+                    raise FileNotFoundError(f"No saved FPGA run at {raw}. Run --case {history.name} first.")
             if dry_run:
                 stage = history / "run-<id>"
                 decoder = runtime
@@ -480,7 +478,7 @@ def run_method(case, method, runtime, decoder, run, plan, scripts, scope, ready)
         (work / "results").symlink_to(output, target_is_directory=True)
         if job.acquire:
             images = job.images
-            record = {"case": case, "method": method, "variant": variant, "mode": "prebuilt",
+            record = {"case": plan.history.name, "method": method, "variant": variant, "mode": "prebuilt",
                       "image_source": images.name,
                       "images": file_hashes(images, PAIR), "runtime": file_hashes(runtime, RUNTIME)}
             script, _ = scripts[variant["trace_debug"]]
@@ -490,12 +488,12 @@ def run_method(case, method, runtime, decoder, run, plan, scripts, scope, ready)
             reuse_capture(plan.raw(method), output / "run", job.reuse)
         run_script(work, decoder / "post-process.sh", "-o", output)
         files = capture_files(output, job.probes, expected_tables(job.probes, job.selective, output))
-        if scope in ("fpga", "all"):
+        if scope == "fpga":
             # Figure 31 also requires equal capture lengths across methods.
             for name in ready:
                 (work / name).symlink_to(run / name, target_is_directory=True)
             validate_ports(case, work, [*ready, method])
-        if scope == "crosscheck" or (scope == "all" and case == "scenario-2" and method in CROSSCHECK_METHODS):
+        if scope == "crosscheck":
             validate_comparison(work, (method,))
         if record:
             record["files"] = files
@@ -513,10 +511,8 @@ def run_fpga(root, cases, *, dry_run=False, process_only=False, methods=None,
         raise ValueError("--force cannot be used with --process-only")
     if image_source not in IMAGE_SOURCES:
         raise ValueError(f"Unknown FPGA image source: {image_source}")
-    if scope not in ("main", "fpga", "all"):
+    if scope not in ("main", "fpga"):
         raise ValueError(f"Unknown FPGA scope: {scope}")
-    if scope == "all" and manual_comparison(root):
-        scope = "fpga"
     if crosscheck:
         scope = "crosscheck"
         if tuple(cases) != ("scenario-2",) or (methods and tuple(methods) != CROSSCHECK_METHODS):
@@ -547,7 +543,7 @@ def run_fpga(root, cases, *, dry_run=False, process_only=False, methods=None,
             if crosscheck:
                 link_comparison(root, previous)
             elif plan.complete and current.resolve() != previous:
-                if scope in ("fpga", "all"):
+                if scope == "fpga":
                     validate_ports(case, previous, cached)
                 switch_link(current, previous)
             continue

@@ -117,7 +117,7 @@ class LayoutTests(unittest.TestCase):
                 (native / "dt/port.csv").touch()
                 self.assertEqual(layout.fpga_directory(data, "scenario-2", section), native)
 
-    def test_live_fpga_results_and_crosscheck_prefer_decoded_scenarios(self):
+    def test_live_crosscheck_does_not_fall_back_to_decoded_scenarios(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             data = root / "results"
@@ -135,8 +135,17 @@ class LayoutTests(unittest.TestCase):
                 (native / method / "port.csv").touch()
             for section in layout.FPGA_SECTIONS:
                 self.assertEqual(layout.fpga_directory(data, case, section), native)
+            dedicated = data / layout.CROSSCHECK / "fpga"
             self.assertEqual(layout.crosscheck_captures(data),
-                             {"bbm": native / "bbm", "dt": native / "dt"})
+                             {"bbm": dedicated / "bbm", "dt": dedicated / "dt"})
+            (dedicated.parent / "ns3").mkdir(parents=True)
+            (dedicated.parent / "ns3/buffer-occupancy.csv").touch()
+            with self.assertRaisesRegex(FileNotFoundError, "no FPGA inputs"):
+                tuple(plot.available_cases(("crosscheck",), data))
+            dedicated.mkdir()
+            (dedicated / ".current").symlink_to(root / "fpga/results/.runs/scenario-2/run-old")
+            with self.assertRaisesRegex(FileNotFoundError, "--case crosscheck --platform fpga"):
+                layout.crosscheck_captures(data)
             self.assertEqual(tuple(plot.available_cases((case,), data)), (case,))
             # Quick-start must never borrow measurements from the FPGA checkout.
             with self.assertRaisesRegex(FileNotFoundError, "no FPGA inputs"):
@@ -242,9 +251,11 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual([cmd[-1] for cmd in commands[6:11:2]],
                          [run.RESULTS / layout.THEMIS_SWEEP / w for w in NS3_CASES])
         self.assertEqual(commands[-1][-1], run.RESULTS / layout.CROSSCHECK / "ns3")
-        run_fpga.assert_called_once_with(run.ROOT, tuple(FPGA), dry_run=True,
-                                         process_only=True, methods=None, force=False, image_source="prebuild",
-                                         scope="all")
+        shared = dict(dry_run=True, process_only=True, force=False, image_source="prebuild")
+        self.assertEqual(run_fpga.call_args_list, [
+            call(run.ROOT, tuple(FPGA), methods=None, scope="fpga", **shared),
+            call(run.ROOT, ("scenario-2",), methods=("bbm", "dt"), crosscheck=True, **shared),
+        ])
 
     def test_missing_voq_table_preserves_previous_sweep(self):
         with TemporaryDirectory() as tmp, patch.object(run, "RESULTS", Path(tmp)):

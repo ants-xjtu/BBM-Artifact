@@ -2,8 +2,6 @@
 
 from importlib import import_module
 
-from ..appendix.crosscheck.config import CROSSCHECK_METHODS
-
 USAGE = ("sram_usage", "dram_usage")
 # Both read and write rates come from the same packed ILA signal.
 COMPARISON_SIGNALS = (*USAGE, "buffer_throughput")
@@ -34,7 +32,7 @@ def signals_for(case, method, scope):
         movable = (2, 3) if method == "dt-2d2s" else ports
         signals.extend(f"voq_state_{p}" for p in movable)
 
-    if scope in ("fpga", "all"):
+    if scope == "fpga":
         # Figure 31 needs the measured backlog, even where Figures 32–34
         # also use separate SRAM and DRAM occupancy measurements.
         signals.extend(("port_tx", "cell_tx"))
@@ -42,8 +40,6 @@ def signals_for(case, method, scope):
         if bbm and case != "scenario-4":
             for p in ports:
                 signals.extend((f"sram_voq_len_{p}", f"dram_voq_len_{p}"))
-    if scope == "all" and case == "scenario-2" and method in CROSSCHECK_METHODS:
-        signals.extend(COMPARISON_SIGNALS)
     return tuple(dict.fromkeys(signals))
 
 

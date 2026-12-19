@@ -71,14 +71,17 @@ class RunnerTests(unittest.TestCase):
             plan = self.cli("--case", "crosscheck", "--platform", "fpga",
                             "--fpga-images", "rebuild", "--dry-run")
             self.assertEqual(plan.count("/rebuild/hb_switch."), 2)
-            self.assertIn("scenario-2/dt", plan)
+            for method in runner.CROSSCHECK_METHODS:
+                self.assertIn(f"crosscheck/{method} (rebuild)", plan)
+                self.assertIn(f"bitstreams/scenario-2/{method}/rebuild/", plan)
             self.assertNotIn("scenario-2/small_dram", plan)
             self.assertIn("results/appendix/crosscheck/fpga", plan)
             plan = self.cli("--case", "all", "--dry-run")
             self.assertEqual(plan.count("+ ./run-"), 7)
-            self.assertEqual(plan.count("/prebuild/hb_switch."), 15)
-            self.assertEqual(plan.count(f"bash {self.fpga}/run.sh"), 15)
-            self.assertEqual(plan.count(f"bash {self.fpga}/post-process.sh"), 15)
+            self.assertEqual(plan.count("/prebuild/hb_switch."), 17)
+            self.assertEqual(plan.count(f"bash {self.fpga}/run.sh"), 17)
+            self.assertEqual(plan.count(f"bash {self.fpga}/post-process.sh"), 17)
+            self.assertEqual(plan.count("/.runs/crosscheck/run-<id>/"), 2)
             self.assertIn("bitstreams/scenario-3/route-admin/prebuild/", plan)
             for command in ("make all", "git checkout", ".build-"):
                 self.assertNotIn(command, plan)
@@ -86,7 +89,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(plan.count("+ "), 12)
             self.assertEqual(plan.count("evaluation/ablation/summarize.py"), 2)
             self.assertIn("--workers 2", plan)
-            self.assertEqual(plan.count(f"bash {self.fpga}/post-process.sh"), 15)
+            self.assertEqual(plan.count(f"bash {self.fpga}/post-process.sh"), 17)
             self.assertIn("fpga/results/scenario-4/dt-2d/run", plan)
             for command in ("./run-", "make all", "git checkout", "bitstreams/", f"bash {self.fpga}/run.sh"):
                 self.assertNotIn(command, plan)
@@ -261,7 +264,7 @@ do echo decoded > "$name.csv"; done
 echo 'Sample in Buffer,cell_tx,port_tx' > port.csv
 echo 'Sample in Buffer,voq_len_0,voq_len_1,voq_len_2,voq_len_3' > voq_len.csv
 samples=40000
-if [[ "$PWD" = */scenario-2/* ]]; then
+if [[ "$PWD" = */scenario-2/* || "$PWD" = */crosscheck/* ]]; then
     samples=120001
     for memory in sram dram; do
         echo "Sample in Buffer,${memory}_usage" > "${memory}_buffer_usage.csv"
@@ -492,7 +495,7 @@ awk -v n="$samples" 'BEGIN {for (i=1; i<=n; i++) print i ",1,1,1,1"}' >> voq_len
             (self.root / "bitstreams/scenario-1/bbm/prebuild/hb_switch.ltx").write_text("wrong probes")
             self.assertIn("bbm/prebuild/hb_switch.", self.cli("--case", "scenario-1", "--dry-run"))
 
-    def test_crosscheck_measures_only_the_pair_and_reuses_it_for_scenario_2(self):
+    def test_crosscheck_measures_only_the_pair_in_an_independent_history(self):
         self.images("scenario-2")
         self.runtime()
         directory = self.results / "appendix/crosscheck/fpga"
@@ -509,7 +512,11 @@ awk -v n="$samples" 'BEGIN {for (i=1; i<=n; i++) print i ",1,1,1,1"}' >> voq_len
             self.assertEqual(capture.call_count, 2)
             self.assertFalse(scenario.exists())
             original = (directory / ".current").resolve(strict=True)
+            self.assertEqual(original.parent, self.fpga / "results/.runs/crosscheck")
+            self.assertFalse((self.fpga / "results/.runs/scenario-2").exists())
             for method in runner.CROSSCHECK_METHODS:
+                record = json.loads((original / method / ".capture.json").read_text())
+                self.assertEqual(record["case"], "crosscheck")
                 self.assertTrue((directory / method / ".gitkeep").is_file())
                 for name in runner.COMPARISON:
                     self.assertTrue((directory / method / name).samefile(original / method / name))
@@ -520,16 +527,52 @@ awk -v n="$samples" 'BEGIN {for (i=1; i<=n; i++) print i ",1,1,1,1"}' >> voq_len
             self.assertEqual((directory / ".current").resolve(strict=True), original)
             capture.reset_mock()
             collect()
-            self.assertEqual(capture.call_count, 2)
-            self.assertTrue((scenario / "bbm/port.csv").samefile(original / "bbm/port.csv"))
-            with patch.object(runner, "run_script", side_effect=AssertionError):
-                runner.publish_crosscheck(self.root)
-            self.assertEqual((directory / ".current").resolve(strict=True), scenario.resolve(strict=True))
-            self.assertEqual(capture.call_count, 2)
+            self.assertEqual(capture.call_count, 4)
+            self.assertEqual((directory / ".current").resolve(strict=True), original)
+            for method in runner.CROSSCHECK_METHODS:
+                for name in ("run/probe_51.csv", *runner.COMPARISON):
+                    self.assertFalse((scenario / method / name).samefile(original / method / name))
+            published = scenario.resolve(strict=True)
             with patch.object(shutil, "which", return_value=None):
                 collect(crosscheck=True, process_only=True)
+            self.assertEqual(capture.call_count, 4)
+            refreshed = (directory / ".current").resolve(strict=True)
+            self.assertNotEqual(refreshed, original)
+            self.assertTrue((refreshed / "bbm/run/probe_51.csv").samefile(original / "bbm/run/probe_51.csv"))
+            self.assertEqual(scenario.resolve(strict=True), published)
+
+    def test_crosscheck_replaces_old_scenario_links_only_after_an_independent_capture(self):
+        self.images("scenario-2")
+        self.runtime()
+        self.cli("--case", "scenario-2")
+        scenario = self.fpga / "results/scenario-2"
+        published = scenario.resolve(strict=True)
+        directory = self.results / "appendix/crosscheck/fpga"
+        # Emulate the original publisher, whose .current pointed into Scenario 2.
+        for method in runner.CROSSCHECK_METHODS:
+            (directory / method).mkdir(parents=True)
+            for name in runner.COMPARISON:
+                (directory / method / name).symlink_to(Path("../.current") / method / name)
+        runner.switch_link(directory / ".current", published)
+        args = ("--case", "crosscheck", "--platform", "fpga")
+        with patch.object(runner, "capture", wraps=runner.capture) as capture:
+            error = self.cli(*args, "--process-only", status=1)
+            self.assertIn("No saved FPGA run", error)
+            self.assertIn("Run --case crosscheck", error)
+            capture.assert_not_called()
+            self.assertEqual((directory / ".current").resolve(strict=True), published)
+            self.cli(*args)
             self.assertEqual(capture.call_count, 2)
-            self.assertNotEqual((directory / ".current").resolve(strict=True), scenario.resolve(strict=True))
+            self.cli("--case", "scenario-2")
+            self.assertEqual(capture.call_count, 2)
+        self.assertEqual(scenario.resolve(strict=True), published)
+        self.assertEqual((published.parent / ".available").resolve(strict=True), published)
+        comparison = (directory / ".current").resolve(strict=True)
+        self.assertEqual(comparison.parent, self.fpga / "results/.runs/crosscheck")
+        for method in runner.CROSSCHECK_METHODS:
+            for name in runner.COMPARISON:
+                self.assertTrue((directory / method / name).samefile(comparison / method / name))
+                self.assertFalse((directory / method / name).samefile(published / method / name))
 
     def test_crosscheck_never_overwrites_manual_inputs(self):
         directory = self.results / "appendix/crosscheck/fpga"

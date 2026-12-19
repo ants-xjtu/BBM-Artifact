@@ -127,7 +127,8 @@ def arguments():
     parser.add_argument("--method", help="Run one method in a single FPGA scenario.")
     parser.add_argument("--fpga-images", choices=runner.IMAGE_SOURCES,
                         help="Use reviewer images (prebuild, default) or local images (rebuild) for FPGA captures.")
-    parser.add_argument("--platform", choices=("ns3", "fpga"), help="Select one side of crosscheck.")
+    parser.add_argument("--platform", choices=("ns3", "fpga"),
+                        help="Run one side of crosscheck. FPGA captures are independent of scenario-2.")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--process-only", action="store_true",
                       help="Reprocess saved records without simulation, compilation or board access.")
@@ -186,7 +187,7 @@ def run_plan(tasks, args):
             runner.run_fpga(ROOT, cases, dry_run=args.dry_run, process_only=args.process_only,
                             methods=(args.method,) if args.method else None, force=args.force,
                             image_source=args.fpga_images,
-                            scope=args.case if args.case in ("main", "all") else "fpga")
+                            scope="main" if args.case == "main" else "fpga")
             done += len(batch)
             continue
         for task in batch:
@@ -196,8 +197,6 @@ def run_plan(tasks, args):
                 if not args.process_only:
                     pending += ns3.simulate(ROOT / "ns3", task, args, planned)
                 summarize(task, args)
-            elif args.case == "all":
-                runner.publish_crosscheck(ROOT, args.dry_run)
             else:
                 runner.run_fpga(ROOT, (task.scenario,), dry_run=args.dry_run,
                                 process_only=args.process_only, methods=task.methods,

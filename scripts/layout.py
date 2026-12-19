@@ -56,10 +56,22 @@ def crosscheck_directory(data):
     return local
 
 
+def shared_comparison_link(data):
+    """Recognize the old publisher's pointer so it can be replaced after capture."""
+    link = data / CROSSCHECK / "fpga/.current"
+    if not link.is_symlink():
+        return False
+    target = link.resolve()
+    return target.parent == data.parent / "fpga/results/.runs/scenario-2" and target.name.startswith("run-")
+
+
 def crosscheck_captures(data):
-    """Use a dedicated comparison pair or the two FPGA runs from scenario 2."""
+    """Local runs require independent captures. The paper archive predates that split."""
     dedicated = crosscheck_directory(data) / "fpga"
-    if has_capture(dedicated):
+    if data.name == "results" and shared_comparison_link(data):
+        raise FileNotFoundError("Legacy crosscheck links point to Scenario 2. "
+                                "Run python run.py --case crosscheck --platform fpga first.")
+    if data.name == "results" or has_capture(dedicated):
         return {method: dedicated / method for method in ("bbm", "dt")}
     return {
         "bbm": fpga_directory(data, "scenario-2", FPGA_EVALUATION) / "bbm",
