@@ -4,7 +4,6 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
 
 from scripts.fpga.build import build_bitstream
 
@@ -15,9 +14,8 @@ class FpgaBuildTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.source = Path(tmp.name) / "source"
         self.source.mkdir()
-        self.builds = Path(tmp.name) / "builds"
+        self.builds = self.source / "results"
         self.builds.mkdir()
-        self.enterContext(patch("tempfile.tempdir", str(self.builds)))
         self.git("init", "-q")
 
     def tearDown(self):

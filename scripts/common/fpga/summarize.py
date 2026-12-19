@@ -112,7 +112,7 @@ def _write_scenario(source: Path, output: Path, case: str, ports: pd.DataFrame) 
     motivation_target = output / fpga_path(MOTIVATION, case)
     evaluation_target = output / fpga_path(FPGA_EVALUATION, case) / "bbm"
     supplement_target = output / fpga_path(FPGA_SUPPLEMENT, case)
-    methods = {path.name: path for path in source.iterdir() if path.is_dir()}
+    methods = {path.name: path for path in source.iterdir() if path.is_dir() and path.name != ".decoder"}
     if set(ports.method) != set(methods):
         raise ValueError(f"Figure 31 methods do not match {source}")
     supplement_target.mkdir(parents=True, exist_ok=True)

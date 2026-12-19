@@ -45,13 +45,14 @@ plot.py           Render selected scenarios as paper panels
 ns3/              Simulator submodule with Ramulator and analysis tools
 ns3/results/      Raw records from local simulations
 fpga/             BBM FPGA implementation submodule
+fpga/results/     Local FPGA captures and decoded CSVs by scenario and method
 bitstreams/       Prebuilt FPGA files by scenario and method
 scripts/          Plotting and summary code grouped by paper section
 scripts/common/   Shared plotting helpers, data readers and FPGA converter
 scripts/fpga/     FPGA runner and pinned source revisions
 paper/data/       Archived inputs grouped by paper section
 paper/panels.tsv  Scenario, plotting script, and filename for each panel
-results/          Local summaries, FPGA runs and user-supplied captures
+results/          Local ns-3 summaries, comparisons and user-supplied captures
 figures/          Reference and generated PDFs by section and experiment
 ```
 
@@ -116,7 +117,7 @@ The [figure index](paper/FIGURES.md) links to the reference PDF and plotting scr
 | Mode | Input data | Output files |
 | --- | --- | --- |
 | `--quick-start` | `paper/data/` | `figures/<experiment>/quick-start-fig*.pdf` |
-| `--reproduce` (default) | `results/` | `figures/<experiment>/reproduce-fig*.pdf` |
+| `--reproduce` (default) | `fpga/results/` and `results/` | `figures/<experiment>/reproduce-fig*.pdf` |
 
 ### Set up ns-3
 
@@ -198,13 +199,16 @@ For ns-3, the matching submodules and raw records in `ns3/results/` let the
 runner regenerate the workload summaries, per-load tables and Themis copies.
 Archived summaries in `paper/data/` cannot substitute for raw records.
 
-For FPGA, the runner reads raw probe CSVs from
-`results/fpga-runs/scenario-N/current/<method>/results/run/`. The saved decoder
-scripts must match [the recorded checksums](scripts/fpga/runtime.sha256).
-Reprocessing needs no FPGA checkout, bitstreams or Vivado. Each
-new run shares the raw CSVs through hard links, so treat them as read-only.
-The runner switches `current` only after all methods in the scenario pass
-validation. If a saved run is missing, it reports an error and skips board access.
+For FPGA, the runner reads `fpga/results/scenario-N/<method>/run/*.csv` and
+invokes `fpga/post-process.sh`. If the FPGA checkout is unavailable, the runner
+verifies the saved decoder against [the recorded checksums](scripts/fpga/runtime.sha256)
+before using it. Reprocessing needs no bitstreams or Vivado. Treat raw CSVs as
+read-only because successive runs can share them through hard links.
+
+For an older run, `--process-only` can also read
+`results/fpga-runs/scenario-N/current/<method>/results/run/` when the new
+scenario is absent. It writes the new results under `fpga/results/` and leaves
+the original data in place. Missing inputs stop processing.
 
 ### Run FPGA experiments
 
@@ -236,12 +240,11 @@ python plot.py --case scenario-1 --reproduce
 
 **Build from source.** With Git, Make, Vivado and the FPGA submodule available,
 use `--bitstream build` to rebuild and run every method. The runner builds each
-[pinned revision](scripts/fpga/variants.json) in a temporary clone and uses its
-`.bit` and `.ltx` files directly. It removes the clone and build outputs after
+[pinned revision](scripts/fpga/variants.json) in a temporary clone under
+`fpga/results/` and uses its `.bit` and `.ltx` files directly. Allow enough
+space there for one Vivado build. The runner removes the clone and outputs after
 each capture, including when a build or capture fails. The prebuilt files in
 `bitstreams/`, the submodule checkout and saved measurements stay intact.
-If the system temporary directory has too little space for one Vivado build,
-set `TMPDIR` to a directory on a larger filesystem.
 
 ```bash
 python run.py --case scenario-1 --bitstream build
@@ -256,12 +259,28 @@ do
 done
 ```
 
-Each run stores raw captures in `<method>/results/run/` and decoded CSVs in
-`decoded/<method>/` under `results/fpga-runs/scenario-N/run-*/`. Once every
-method passes validation, the runner switches the scenario's `current` link.
-The plotter follows the links in `results/motivation/scenario-N/`. Move any
-manual method directories or links, conflicting section-specific measurements
-and `port-utilization.tsv` aside before running that scenario.
+The runner calls [fpga/run.sh](fpga/run.sh) and
+[fpga/post-process.sh](fpga/post-process.sh) directly. Each method has a
+temporary working directory under `fpga/results/` with its own Tcl settings
+and paths to the selected images and native helpers. This isolates the raw
+CSVs from other methods and preserves standalone captures in `fpga/results/run/`.
+
+For example, after running scenario 1, BBM data is available here.
+
+```text
+fpga/results/scenario-1/bbm/
+  run/          Raw ILA probe CSVs
+  ila_raw.csv   Merged probes
+  port.csv      Decoded port counters
+  voq_len.csv   Decoded queue lengths
+```
+
+Each scenario name links to a complete run under
+`fpga/results/.runs/scenario-N/run-*/`. The runner switches that link only
+after all methods pass validation. A run includes one `.decoder/` backup for
+offline use. Back up the entire `fpga/results/` tree before removing the
+submodule checkout. Running FPGA experiments writes no data to top-level
+`results/`.
 
 ### Plot FPGA measurements
 
@@ -272,7 +291,9 @@ python plot.py --case scenario-1 --quick-start
 python plot.py --case crosscheck --quick-start
 ```
 
-To import existing measurements manually, place or link each complete export at
+For local plots, `plot.py` first looks for decoded tables in
+`fpga/results/scenario-N/`. If none are present, it accepts manual exports
+and earlier layouts. To import measurements, place or link each complete export at
 `results/motivation/scenario-N/<method>/`, including `bbm`. For example, link
 the three scenario 1 experiment directories and run the plotter.
 

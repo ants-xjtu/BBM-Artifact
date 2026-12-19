@@ -167,6 +167,7 @@ class PaperDataTests(unittest.TestCase):
         ):
             raw = Path(tmp) / "capture/dt"
             raw.mkdir(parents=True)
+            (raw.parent / ".decoder").mkdir()
             # One cell in 16 backlogged ticks, with 16 more idle ticks in the burst.
             (raw / "port.csv").write_text("Sample in Buffer,cell_tx,port_tx\n" + "".join(
                 f"{i},{int(i == 0)},0\n" for i in range(32)))

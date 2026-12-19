@@ -19,7 +19,9 @@ def build_bitstream(source: Path, commit: str) -> Iterator[Path]:
                       stderr=subprocess.DEVNULL).returncode:
         raise FileNotFoundError(f"Missing FPGA commit {commit}. Fetch the FPGA branches with "
                                 f"git -C {source} fetch origin")
-    with TemporaryDirectory(prefix="bbm-fpga-") as tmp:
+    results = source / "results"
+    results.mkdir(exist_ok=True)
+    with TemporaryDirectory(prefix=".build-", dir=results) as tmp:
         checkout = Path(tmp)
         subprocess.run(["git", "clone", "--local", "--no-hardlinks", "--no-checkout",
                         source, checkout], check=True)

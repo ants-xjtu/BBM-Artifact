@@ -139,7 +139,9 @@ and burst windows in `port-utilization.tsv`.
 | `scenario-3` | [scenario-3](../scripts/motivation/scenario-3/plot.py) | [scenario-3](../scripts/evaluation/fpga/scenario-3/plot.py) | [scenario-3](../scripts/appendix/fpga-supplement/scenario-3/plot.py) | `bbm`, `dt`, `dt-1d2s`, `dt-2d1s`, `route-admin` |
 | `scenario-4` | [scenario-4](../scripts/motivation/scenario-4/plot.py) | [scenario-4](../scripts/evaluation/fpga/scenario-4/plot.py) | [scenario-4](../scripts/appendix/fpga-supplement/scenario-4/plot.py) | `bbm`, `dt`, `dt-2d` |
 
-For local captures, place or link one complete FPGA export per method at
+For local captures, `plot.py` first reads the decoded CSVs that `run.py` writes
+to `fpga/results/scenario-N/<method>/`. If no decoded tables are present,
+place or link one complete FPGA export per method at
 `results/motivation/scenario-N/<method>/`. All three sections can share those
 files. No summary conversion is needed. The following inputs cover the four
 scenarios when a directory contains decoded experiment CSVs.
@@ -175,7 +177,7 @@ directory. Split layouts may also place the BBM evaluation under
 `results/evaluation/fpga/scenario-N/bbm/` and the complete supplement inputs
 under `results/appendix/fpga-supplement/scenario-N/`.
 
-For each section, the plotter checks `scenario-N/` first and falls back to
+For these manual imports, the plotter checks `scenario-N/` first and falls back to
 `case-N/` if the new directory has no measurements. If the evaluation or
 supplement section has no captures, it also checks for a combined capture
 under `results/motivation/scenario-N/` or `results/motivation/case-N/`.

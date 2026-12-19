@@ -58,16 +58,20 @@ def plot_scenarios(scenes, data, output):
         upper = backbone.loss_upper(losses.values())
 
     for scene in scenes:
-        print(f"Plotting {scene} from {data}", flush=True)
         with paper_panel_context():
             if scene in FPGA:
-                for section in FPGA_SECTIONS:
+                sources = {section: fpga_directory(data, scene, section) for section in FPGA_SECTIONS}
+                print(f"Plotting {scene} from", *dict.fromkeys(sources.values()), flush=True)
+                for section, source in sources.items():
                     module = plotter(fpga_path(section, scene))
-                    module.render(fpga_directory(data, scene, section), output)
+                    module.render(source, output)
             elif scene == "crosscheck":
-                plotter(CROSSCHECK).render(crosscheck_directory(data), output,
-                                            captures=crosscheck_captures(data))
+                source = crosscheck_directory(data)
+                captures = crosscheck_captures(data)
+                print(f"Plotting {scene} from {source / 'ns3'} and", *captures.values(), flush=True)
+                plotter(CROSSCHECK).render(source, output, captures=captures)
             else:
+                print(f"Plotting {scene} from {data}", flush=True)
                 module = plotter(NS3_EVALUATION / scene)
                 if scene in BACKBONE:
                     module.render(losses[scene], output, upper)
@@ -129,14 +133,15 @@ def main():
     source.add_argument("--quick-start", action="store_true",
                         help="Read archived data from paper/data/.")
     source.add_argument("--reproduce", dest="quick_start", action="store_false",
-                        help="Read local data from results/ (default).")
+                        help="Read local data from fpga/results/ and results/ (default).")
     parser.set_defaults(quick_start=False)
     args = parser.parse_args()
     cases = selected_cases(parser, args, PLOT_CASES)
     mode = "quick-start" if args.quick_start else "reproduce"
-    data = (ROOT / ("paper/data" if args.quick_start else "results")).resolve()
+    data = ROOT / ("paper/data" if args.quick_start else "results")
     output = (ROOT / "figures").resolve()
-    protected = (data, ROOT / "scripts", ROOT / "paper", ROOT / "ns3", ROOT / "results")
+    protected = (data.resolve(), ROOT / "scripts", ROOT / "paper", ROOT / "ns3",
+                 ROOT / "results", ROOT / "fpga")
     if output == ROOT or any(output.is_relative_to(path) for path in protected):
         parser.error(f"Refusing to write PDFs to protected directory {output}")
     try:

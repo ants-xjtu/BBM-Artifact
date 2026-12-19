@@ -111,6 +111,31 @@ class LayoutTests(unittest.TestCase):
                 (native / "dt/port.csv").touch()
                 self.assertEqual(layout.fpga_directory(data, "scenario-2", section), native)
 
+    def test_live_fpga_results_and_crosscheck_prefer_decoded_scenarios(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = root / "results"
+            case = "scenario-2"
+            previous = data / "motivation" / case
+            native = root / "fpga/results" / case
+            (previous / "dt").mkdir(parents=True)
+            (previous / "dt/port.csv").touch()
+            (native / "dt/run").mkdir(parents=True)
+            (native / "dt/run/probe.csv").touch()
+            # Raw probes alone cannot replace previously decoded tables.
+            self.assertEqual(layout.fpga_directory(data, case), previous)
+            (native / "bbm").mkdir()
+            for method in ("bbm", "dt"):
+                (native / method / "port.csv").touch()
+            for section in layout.FPGA_SECTIONS:
+                self.assertEqual(layout.fpga_directory(data, case, section), native)
+            self.assertEqual(layout.crosscheck_captures(data),
+                             {"bbm": native / "bbm", "dt": native / "dt"})
+            self.assertEqual(tuple(plot.available_cases((case,), data)), (case,))
+            # Quick-start must never borrow measurements from the FPGA checkout.
+            with self.assertRaisesRegex(FileNotFoundError, "no FPGA inputs"):
+                tuple(plot.available_cases((case,), root / "paper/data"))
+
     def test_summary_outputs_and_themis_selection(self):
         with TemporaryDirectory() as tmp, patch.object(run, "RESULTS", Path(tmp)):
             for workload in NS3_CASES:

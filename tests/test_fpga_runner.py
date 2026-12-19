@@ -24,7 +24,8 @@ class RunnerTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.results = self.root / "results"
-        self.scenario = self.results / "motivation/scenario-1"
+        self.fpga = self.root / "fpga"
+        self.scenario = self.fpga / "results/scenario-1"
 
     def cli(self, *args, status=0):
         output = StringIO()
@@ -58,29 +59,29 @@ class RunnerTests(unittest.TestCase):
                 self.assertIn(case, listing.splitlines())
                 plan = self.cli("--case", case, "--dry-run")
                 self.assertEqual(plan.count("(prebuilt)"), count)
-                self.assertEqual(plan.count("bash run.sh"), count)
+                self.assertEqual(plan.count(f"bash {self.fpga}/run.sh"), count)
                 self.assertNotIn("make all", plan)
                 self.assertNotIn("ns3/", plan)
             for options in ((), ("--bitstream", "prebuilt")):
                 plan = self.cli("--case", "all", *options, "--dry-run")
                 self.assertEqual(plan.count("+ ./run-"), 3)
                 self.assertEqual(plan.count("(prebuilt)"), 15)
-                self.assertEqual(plan.count("bash run.sh"), 15)
+                self.assertEqual(plan.count(f"bash {self.fpga}/run.sh"), 15)
                 self.assertNotIn("make all", plan)
             plan = self.cli("--case", "all", "--bitstream", "build", "--dry-run")
             self.assertEqual(plan.count("+ ./run-"), 3)
             self.assertEqual(plan.count("make all"), 15)
-            self.assertEqual(plan.count("bash post-process.sh"), 15)
+            self.assertEqual(plan.count(f"bash {self.fpga}/post-process.sh"), 15)
             self.assertIn("scenario_3_route_admin", plan)
-            self.assertEqual(plan.count("<temporary-checkout>/fpga/"), 15)
+            self.assertEqual(plan.count("fpga/results/.build-<id>/fpga/"), 15)
             self.assertNotIn("bitstreams/", plan)
             plan = self.cli("--case", "all", "--process-only", "--bitstream", "build",
                             "-j", "2", "--dry-run")
             self.assertEqual(plan.count("+ "), 6)
             self.assertIn("--workers 2", plan)
-            self.assertEqual(plan.count("bash post-process.sh"), 15)
-            self.assertIn("fpga-runs/scenario-4/current/dt-2d/results/run", plan)
-            for command in ("./run-", "make all", "git checkout", "bitstreams/", "bash run.sh"):
+            self.assertEqual(plan.count(f"bash {self.fpga}/post-process.sh"), 15)
+            self.assertIn("fpga/results/scenario-4/dt-2d/run", plan)
+            for command in ("./run-", "make all", "git checkout", "bitstreams/", f"bash {self.fpga}/run.sh"):
                 self.assertNotIn(command, plan)
             execute.assert_not_called()
         self.assertEqual(list(self.root.iterdir()), [])
@@ -109,6 +110,7 @@ class RunnerTests(unittest.TestCase):
             self.assertIn("dt-2d2s/hb_switch.ltx", error)
             execute.assert_not_called()
         self.assertFalse(self.results.exists())
+        self.assertFalse((self.fpga / "results").exists())
 
     @unittest.skipUnless((run.ROOT / "fpga/run.sh").is_file(), "Requires FPGA submodule")
     def test_verified_runtime_works_without_a_source_checkout(self):
@@ -116,7 +118,8 @@ class RunnerTests(unittest.TestCase):
         for name in runner.RUNTIME:
             (bundled / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(run.ROOT / "fpga" / name, bundled / name)
-        self.assertEqual(runner.load_runtime(self.root), runner.load_runtime(run.ROOT))
+        self.assertEqual(runner.load_runtime(self.root), bundled)
+        self.assertEqual(runner.load_runtime(run.ROOT), run.ROOT / "fpga")
         (bundled / "run.sh").write_text("changed")
         with self.assertRaisesRegex(ValueError, "checksum mismatch"):
             runner.load_runtime(self.root)
@@ -155,7 +158,7 @@ proc get_property {name device} {return [lindex $::argv 2]}
     def runtime(self):
         # Stand in for both native shell scripts. The capture stage checks which
         # pair was selected and follows the debug flag in its private Tcl copy.
-        runtime = self.root / "fpga"
+        runtime = self.fpga
         for name in runner.RUNTIME:
             path = runtime / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -164,16 +167,27 @@ proc get_property {name device} {return [lindex $::argv 2]}
             "open_hw_target [lindex [get_hw_target] 0]\nset trace_debug true\n" +
             "".join(f'set map({i}) "probe_{i}"\n' for i in range(3, 53)))
         (runtime / "run.sh").write_text("""set -e
-test "$(cat fpga/hb_switch.bit)" = "$(basename "$PWD")"
+test "$BASH_SOURCE" = "$TEST_FPGA_ROOT/run.sh"
+[[ "$PWD" = "$TEST_FPGA_ROOT/results/"* ]]
+test scripts -ef "$TEST_FPGA_ROOT/scripts"
+test -L results
+method=$(basename "$(readlink -f results)")
+test "$(cat fpga/hb_switch.bit)" = "$method"
 cmp fpga/hb_switch.bit fpga/hb_switch.ltx
 mkdir -p results/run
 end=51
 if grep -q 'set trace_debug true' hbswitch_dbg.tcl; then end=52; fi
-if [[ "$FAIL_METHOD" = "$(basename "$PWD")" ]]; then end=5; fi
+if [[ "$FAIL_METHOD" = "$method" ]]; then end=5; fi
 for ((i=3; i<=end; i++)); do echo raw > "results/run/probe_$i.csv"; done
 """)
         (runtime / "post-process.sh").write_text("""set -e
+[[ "$PWD" = "$TEST_FPGA_ROOT/results/"* ]]
+if [[ -f "$TEST_FPGA_ROOT/post-process.sh" ]]; then
+    test "$BASH_SOURCE" = "$TEST_FPGA_ROOT/post-process.sh"
+    test scripts -ef "$TEST_FPGA_ROOT/scripts"
+fi
 test "$1" = -o
+test "$2" -ef results
 test -s results/run/probe_51.csv
 mkdir -p "$2"
 cd "$2"
@@ -188,76 +202,115 @@ awk 'BEGIN {for (i=1; i<=40000; i++) print i ",1,1,1,1"}' >> voq_len.csv
         self.enterContext(patch.dict(runner.RUNTIME, {
             name: hashlib.sha256((runtime / name).read_bytes()).hexdigest() for name in runner.RUNTIME
         }))
+        self.enterContext(patch.dict(os.environ, TEST_FPGA_ROOT=str(runtime)))
         self.enterContext(patch.object(shutil, "which", return_value="/mock/vivado"))
+
+    def disable_runtime(self):
+        for name in ("run.sh", "post-process.sh", "hbswitch_dbg.tcl", "scripts"):
+            (self.fpga / name).rename(self.root / f"unused-{name}")
 
     def test_process_only_reuses_raw_captures_without_hardware_or_images(self):
         self.images()
         self.runtime()
         self.cli("--case", "scenario-1")
-        current = self.results / "fpga-runs/scenario-1/current"
-        original = current.resolve(strict=True)
-        stale = original / "decoded/bbm/ila_raw.csv"
+        original = self.scenario.resolve(strict=True)
+        stale = original / "bbm/ila_raw.csv"
         stale.write_text("stale")
-        for name in ("fpga", "bitstreams"):
-            (self.root / name).rename(self.root / f"unused-{name}")
+        self.disable_runtime()
+        (self.root / "bitstreams").rename(self.root / "unused-bitstreams")
         with patch.object(shutil, "which", return_value=None), \
                 patch.object(runner, "build_bitstream", side_effect=AssertionError), \
                 patch.object(runner, "capture", side_effect=AssertionError):
             self.cli("--case", "scenario-1", "--process-only", "--bitstream", "build")
-            first = current.resolve(strict=True)
+            first = self.scenario.resolve(strict=True)
             self.assertNotEqual(first, original)
             self.cli("--case", "scenario-1", "--process-only")
-            self.assertNotEqual(current.resolve(strict=True), first)
+            self.assertNotEqual(self.scenario.resolve(strict=True), first)
         self.assertEqual(stale.read_text(), "stale")
         for method in runner.VARIANTS["scenario-1"]:
-            raw = Path(method) / "results/run/probe_51.csv"
-            self.assertTrue((current / raw).samefile(original / raw))
+            raw = Path(method) / "run/probe_51.csv"
+            self.assertTrue((self.scenario / raw).samefile(original / raw))
             self.assertEqual((self.scenario / method / "ila_raw.csv").read_text(), "decoded\n")
 
     def test_process_only_requires_a_published_run(self):
         with patch("subprocess.run") as execute:
             error = self.cli("--case", "scenario-2", "--process-only", status=1)
             self.assertIn("No saved FPGA run", error)
-            self.assertIn("scenario-2/current", error)
+            self.assertIn("fpga/results/scenario-2", error)
             execute.assert_not_called()
         self.assertFalse(self.results.exists())
+
+    def test_process_only_reads_legacy_raw_captures_without_changing_old_results(self):
+        self.runtime()
+        legacy = self.results / "fpga-runs/scenario-1/run-previous"
+        template = (self.fpga / "hbswitch_dbg.tcl").read_text()
+        for method, variant in runner.VARIANTS["scenario-1"].items():
+            saved = legacy / method
+            raw = saved / "results/run"
+            raw.mkdir(parents=True)
+            for name in runner.RUNTIME:
+                (saved / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(self.fpga / name, saved / name)
+            script, probes = runner.capture_script(template, variant["trace_debug"])
+            (saved / "hbswitch_dbg.tcl").write_text(script)
+            for name in probes:
+                (raw / name).write_text("raw\n")
+        current = legacy.parent / "current"
+        current.symlink_to(legacy.name)
+        self.disable_runtime()
+        self.cli("--case", "scenario-1", "--process-only")
+        self.assertEqual(current.resolve(), legacy)
+        self.assertEqual(set(legacy.parent.iterdir()), {current, legacy})
+        for method in runner.VARIANTS["scenario-1"]:
+            self.assertTrue((legacy / method / "results/run/probe_51.csv").is_file())
+            self.assertTrue((self.scenario / method / "run/probe_51.csv").is_file())
+            self.assertTrue((self.scenario / method / "port.csv").is_file())
 
     def test_failed_reprocessing_preserves_published_results(self):
         self.images()
         self.runtime()
         self.cli("--case", "scenario-1")
-        current = self.results / "fpga-runs/scenario-1/current"
-        original = current.resolve(strict=True)
-        (original / "dt/results/run/probe_51.csv").unlink()
+        original = self.scenario.resolve(strict=True)
+        (original / "dt/run/probe_51.csv").unlink()
         error = self.cli("--case", "scenario-1", "--process-only", status=1)
-        self.assertIn("dt/results/run/probe_51.csv", error)
-        self.assertEqual(current.resolve(), original)
-        (original / "bbm/post-process.sh").write_text("exit 1")
+        self.assertIn("dt/run/probe_51.csv", error)
+        self.assertEqual(self.scenario.resolve(), original)
+        self.disable_runtime()
+        (original / ".decoder/post-process.sh").write_text("exit 1")
         with patch("subprocess.run") as execute:
             error = self.cli("--case", "scenario-1", "--process-only", status=1)
             self.assertIn("decoder checksum mismatch", error)
             execute.assert_not_called()
-        self.assertEqual(current.resolve(), original)
+        self.assertEqual(self.scenario.resolve(), original)
         self.assertTrue((self.scenario / "dt/port.csv").is_file())
 
     def test_full_scenario_and_failed_rerun_keep_consistent_results(self):
         self.images()
         self.runtime()
+        standalone = self.fpga / "results/run/untouched.csv"
+        standalone.parent.mkdir(parents=True)
+        standalone.write_text("manual")
         self.cli("--case", "scenario-1")
-        current = self.results / "fpga-runs/scenario-1/current"
-        original = current.resolve(strict=True)
+        original = self.scenario.resolve(strict=True)
+        self.assertEqual(original.parent, self.fpga / "results/.runs/scenario-1")
+        self.assertFalse(self.results.exists())
         for section in FPGA_SECTIONS:
             self.assertEqual(fpga_directory(self.results, "scenario-1", section), self.scenario)
         for method, count in (("bbm", 50), ("dt", 50), ("dt-2d2s", 49)):
-            self.assertEqual(len(list((current / method / "results/run").glob("*.csv"))), count)
+            self.assertEqual(len(list((self.scenario / method / "run").glob("*.csv"))), count)
             self.assertTrue((self.scenario / method / "port.csv").is_file())
+            for name in runner.RUNTIME:
+                self.assertFalse((self.scenario / method / name).exists())
         with patch.dict(os.environ, FAIL_METHOD="dt"):
             error = self.cli("--case", "scenario-1", status=1)
-            self.assertIn("dt/results/run/probe_6.csv", error)
-        self.assertEqual(current.resolve(), original)
+            self.assertIn("dt/run/probe_6.csv", error)
+        self.assertEqual(self.scenario.resolve(), original)
         self.cli("--case", "scenario-1", "--bitstream", "prebuilt")
-        self.assertNotEqual(current.resolve(), original)
-        self.assertTrue((original / "decoded/bbm/port.csv").is_file())
+        self.assertNotEqual(self.scenario.resolve(), original)
+        self.assertTrue((original / "bbm/port.csv").is_file())
+        self.assertEqual(standalone.read_text(), "manual")
+        self.assertFalse(self.results.exists())
+        self.assertFalse(list(original.parent.glob("run-*/.work-*")))
 
     def test_build_discards_each_pair_and_preserves_prebuilt_images(self):
         self.images()
@@ -284,11 +337,10 @@ awk 'BEGIN {for (i=1; i<=40000; i++) print i ",1,1,1,1"}' >> voq_len.csv
             self.assertEqual(list(builds.iterdir()), [])
             with patch.dict(os.environ, FAIL_METHOD="bbm"):
                 error = self.cli("--case", "scenario-1", "--bitstream", "build", status=1)
-                self.assertIn("bbm/results/run/probe_6.csv", error)
+                self.assertIn("bbm/run/probe_6.csv", error)
         self.assertEqual(list(builds.iterdir()), [])
-        for directory in (self.results / "fpga-runs/scenario-1").glob("run-*"):
-            for method in methods.values():
-                self.assertFalse((directory / method / "fpga").is_symlink())
+        for directory in (self.fpga / "results/.runs/scenario-1").glob("run-*"):
+            self.assertFalse(any(path.is_symlink() for path in directory.rglob("fpga")))
         self.assertFalse(list((self.root / "bitstreams").rglob("build")))
         self.assertEqual(sentinel.read_text(), "leave prebuilt unchanged")
         self.cli("--case", "scenario-1", "--process-only")
@@ -305,6 +357,20 @@ awk 'BEGIN {for (i=1; i<=40000; i++) print i ",1,1,1,1"}' >> voq_len.csv
             self.assertIn("existing FPGA capture", self.cli("--case", "scenario-1", status=1))
             capture.assert_not_called()
         self.assertEqual((self.scenario / "dt").resolve(), other)
+        self.assertFalse(list(other.iterdir()))
+
+    def test_foreign_scenario_link_is_not_replaced(self):
+        self.images()
+        self.runtime()
+        other = self.root / "run-manual"
+        other.mkdir()
+        self.scenario.parent.mkdir(parents=True)
+        self.scenario.symlink_to(other, target_is_directory=True)
+        with patch("subprocess.run") as execute:
+            error = self.cli("--case", "scenario-1", status=1)
+            self.assertIn("Unexpected FPGA run link", error)
+            execute.assert_not_called()
+        self.assertEqual(self.scenario.resolve(), other)
         self.assertFalse(list(other.iterdir()))
 
 
