@@ -329,7 +329,7 @@ python run.py --case scenario-2 --method bbm --dry-run
 ```
 
 **A live run reprograms the FPGA.** Keep the Python environment active, put
-`vivado` on `PATH`, and connect exactly one hardware target with one XCU50
+`vivado` and `tclsh` on `PATH`, and connect exactly one hardware target with one XCU50
 device to the hardware server at `localhost:3121`. Use Bash and initialize the
 [FPGA submodule](https://github.com/ants-xjtu/BBM-fpga) with SSH read access.
 
@@ -344,8 +344,9 @@ for all 15 combinations. The [variant list](scripts/fpga/variants.json)
 identifies the source revision for each image. The runner checks all required
 pairs before programming the board and never builds bitstreams. You can skip the
 submodule checkout if your bundle includes the [runtime files](scripts/fpga/runtime.sha256)
-under `bitstreams/runtime/`. The runner checks the bundled scripts against these
-SHA-256 digests before executing them.
+under `bitstreams/runtime/`. The runner verifies the whole bundle against the
+current checksums or the [previous release](scripts/fpga/runtime-legacy.sha256)
+before executing it.
 
 ```bash
 python run.py --case scenario-1

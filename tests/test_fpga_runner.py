@@ -145,6 +145,43 @@ class RunnerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checksum mismatch"):
             runner.load_runtime(self.root)
 
+    def test_runtime_checksums_cannot_mix_releases(self):
+        runner.verify_hashes(runner.LEGACY_RUNTIME, self.fpga, "runtime")
+        mixed = dict(runner.LEGACY_RUNTIME)
+        mixed["run.sh"] = runner.RUNTIME["run.sh"]
+        with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+            runner.verify_hashes(mixed, self.fpga, "runtime")
+
+    @unittest.skipUnless(shutil.which("tclsh") and (run.ROOT / "fpga/hbswitch_dbg.tcl").is_file(),
+                         "Requires Tcl and the FPGA submodule")
+    def test_native_selectors_match_the_raw_files_for_both_capture_profiles(self):
+        source = run.ROOT / "fpga"
+        template = (source / "hbswitch_dbg.tcl").read_text()
+
+        def offline_capture(work, command, *selectors):
+            self.assertEqual(command, source / "run.sh")
+            tcl = ["tclsh", work / "hbswitch_dbg.tcl"]
+            listing = subprocess.check_output([*tcl, "--list"], text=True)
+            names = {i: name.split(",")[0] for i, name in
+                     (line.split(maxsplit=1) for line in listing.splitlines())}
+            indices = subprocess.check_output([*tcl, "--resolve", *selectors], text=True).split()
+            output = work / "results/run"
+            output.mkdir(parents=True)
+            for index in indices:
+                (output / f"{names[index]}.csv").write_text("raw")
+
+        for debug in (False, True):
+            with self.subTest(debug=debug), patch.object(runner, "run_script", offline_capture):
+                work = self.root / str(debug)
+                work.mkdir()
+                profile = runner.capture_script(template, debug)
+                self.assertIn("Expected one XCU50 device", profile[0])
+                runner.capture(source, self.root / "images", work, profile)
+                raw = {p.name for p in (work / "results/run").glob("*.csv")}
+                self.assertEqual(raw, set(profile[1]))
+                self.assertEqual(len(raw), 50 if debug else 49)
+                self.assertEqual("wbuffer_hit_cnt.csv" in raw, debug)
+
     @unittest.skipUnless(shutil.which("tclsh"), "Tcl interpreter unavailable")
     def test_device_guard_stops_ambiguous_or_incompatible_hardware(self):
         self.runtime()

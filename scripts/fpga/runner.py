@@ -25,8 +25,30 @@ DECODED = ("ila_raw.csv", "port.csv", "voq_len.csv", "voq_state.csv",
            "dram_write_throughput.csv", "dram_read_throughput.csv")
 COMPARISON = ("sram_buffer_usage.csv", "dram_buffer_usage.csv",
               "dram_read_throughput.csv", "dram_write_throughput.csv")
-RUNTIME = {name: digest for digest, name in
-           (line.split() for line in Path(__file__).with_name("runtime.sha256").read_text().splitlines())}
+# Keep the raw file contract available offline without executing a saved Tcl script.
+SIGNALS = ("sram_usage", "dram_usage", "total_dropped_pkt", "free_sram_cells", "wbuffer_usage",
+           "pd_tx", "port_tx", "cell_tx",
+           *(f"{name}_{port}" for port in range(8)
+             for name in ("sram_voq_len", "dram_voq_len", "voq_len", "dropped_pkt", "voq_state")),
+           "buffer_throughput")
+
+
+def runtime_hashes(filename):
+    lines = Path(__file__).with_name(filename).read_text(encoding="utf-8").splitlines()
+    return {name: digest for digest, name in (line.split() for line in lines)}
+
+
+RUNTIME = runtime_hashes("runtime.sha256")
+LEGACY_RUNTIME = runtime_hashes("runtime-legacy.sha256")
+
+
+def verify_hashes(hashes, source, kind):
+    # Accept a complete known version, never a mixture of scripts from different releases.
+    versions = (RUNTIME, LEGACY_RUNTIME)
+    for name, digest in hashes.items():
+        versions = tuple(v for v in versions if v.get(name) == digest)
+        if not versions:
+            raise ValueError(f"FPGA {kind} checksum mismatch: {source / name}")
 
 
 def check_files(directory, names):
@@ -46,9 +68,7 @@ def load_runtime(root):
     if not (bundled / "run.sh").is_file():
         raise FileNotFoundError("Initialize FPGA scripts with git submodule update --init -- fpga "
                                 "or provide bitstreams/runtime/")
-    for name, digest in RUNTIME.items():
-        if hashlib.sha256((bundled / name).read_bytes()).hexdigest() != digest:
-            raise ValueError(f"FPGA runtime checksum mismatch: {bundled / name}")
+    verify_hashes(file_hashes(bundled, RUNTIME), bundled, "runtime")
     return bundled
 
 
@@ -56,14 +76,17 @@ def save_decoder(source, run, *, verify):
     """Keep one fallback decoder per scenario for reprocessing without a checkout."""
     backup = run / ".decoder"
     (backup / "scripts").mkdir(parents=True)
-    for name, digest in RUNTIME.items():
+    hashes = {}
+    for name in RUNTIME:
         if name == "run.sh":
             continue
         content = (source / name).read_bytes()
         # Older captures have a customized Tcl file. Only parse its probe names.
-        if verify and name != "hbswitch_dbg.tcl" and hashlib.sha256(content).hexdigest() != digest:
-            raise ValueError(f"FPGA decoder checksum mismatch: {source / name}")
+        if verify and name != "hbswitch_dbg.tcl":
+            hashes[name] = hashlib.sha256(content).hexdigest()
         (backup / name).write_bytes(content)
+    if verify:
+        verify_hashes(hashes, source, "decoder")
     # Use native helpers in place. For external bundles and older runs execute
     # only the verified files, without any extra Python modules.
     return backup if verify else source
@@ -71,7 +94,9 @@ def save_decoder(source, run, *, verify):
 
 def capture_script(template, debug):
     # The native Tcl programs device zero repeatedly. Never guess among boards.
-    selection = "open_hw_target [lindex [get_hw_target] 0]"
+    selection = "open_hw_target [lindex [get_hw_targets] 0]"
+    if selection not in template:
+        selection = "open_hw_target [lindex [get_hw_target] 0]"
     if template.count(selection) != 1:
         raise ValueError("Unexpected hardware selection in hbswitch_dbg.tcl")
     template = template.replace("get_hw_devices -verbose\n", "")
@@ -82,7 +107,9 @@ set devices [get_hw_devices]
 if {[llength $devices] != 1 || ![string match -nocase xcu50* [get_property PART [lindex $devices 0]]]} {
     error "Expected one XCU50 device"
 }""")
-    # Only two designs disable the optional wbuffer_hit_cnt capture.
+    if "proc capture_indices " in script:
+        return script, probe_files(script, debug)
+    # Legacy scripts select the optional wbuffer_hit_cnt capture in Tcl.
     script, count = re.subn(r"(?m)^set trace_debug (true|false)$",
                             f"set trace_debug {str(debug).lower()}", script)
     if count != 1:
@@ -92,6 +119,9 @@ if {[llength $devices] != 1 || ![string match -nocase xcu50* [get_property PART 
 
 def probe_files(script, debug):
     """Require every selected probe, including the optional debug capture."""
+    if "proc capture_indices " in script:
+        names = (*SIGNALS, "wbuffer_hit_cnt") if debug else SIGNALS
+        return [f"{name}.csv" for name in names]
     probes = {int(i): name for i, name in re.findall(r'set map\((\d+)\) "(\w+)"', script)}
     indices = range(3, 53 if debug else 52)
     if not set(indices).issubset(probes):
@@ -112,7 +142,9 @@ def capture(runtime, images, work, profile):
     script, probes = profile
     (work / "fpga").symlink_to(images, target_is_directory=True)
     (work / "hbswitch_dbg.tcl").write_text(script, encoding="utf-8")
-    run_script(work, runtime / "run.sh")
+    # The new runner captures all 50 signals by default. Two designs omit index 52.
+    selectors = SIGNALS if "proc capture_indices " in script and len(probes) == len(SIGNALS) else ()
+    run_script(work, runtime / "run.sh", *selectors)
     (work / "fpga").unlink()
     check_files((work / "results/run").resolve(), probes)
 
