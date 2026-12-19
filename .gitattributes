@@ -1,3 +1,0 @@
-# Preserve the exact bytes used to fingerprint the two simulator inputs.
-inputs/mawi-trace/**/trace-*.csv -text whitespace=cr-at-eol
-inputs/sndlib/**/matrix.txt -text

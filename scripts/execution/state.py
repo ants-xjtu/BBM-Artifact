@@ -42,11 +42,6 @@ def _hash(path):
     return _digest(path, info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_ino)
 
 
-def backbone_inputs(ns3: Path, kind: str) -> Path:
-    """Prepared traffic data live in the artifact alongside the simulator."""
-    return ns3.parent / "inputs" / kind
-
-
 def _inputs(ns3, kind, point):
     runner, scenario, program, topology = PROGRAMS[kind]
     example = ns3 / "examples/hybrid-buffer"
@@ -68,10 +63,10 @@ def _inputs(ns3, kind, point):
     yield from sorted((ns3 / "build/lib").glob(f"libns3.*-{profile}.so"))
     if kind == "mawi-trace":
         yield example / "tools/run_pcap_trace_pipeline.py"
-        traces = backbone_inputs(ns3, kind) / "50G-400us-400us/prefix-ecmp-8way-timeslice-400us"
+        traces = example / BACKBONE / "traces/50G-400us-400us/prefix-ecmp-8way-timeslice-400us"
         yield from sorted((traces / f"{point}%").glob("trace-*.csv"))
     elif kind == "sndlib":
-        yield backbone_inputs(ns3, kind) / f"50G-{point}%" / "matrix.txt"
+        yield example / BACKBONE / "matrices/brain-201209" / f"50G-{point}%" / "matrix.txt"
 
 
 def _sha(value):
@@ -112,7 +107,7 @@ def signature(ns3: Path, kind: str, method: str, point: int | None, settings: tu
         input_cache = {}
     key = (ns3, kind, point if kind in ("mawi-trace", "sndlib") else None)
     if key not in input_cache:
-        input_cache[key] = [(os.path.relpath(path, ns3), _hash(path)) for path in _inputs(*key)]
+        input_cache[key] = [(str(path.relative_to(ns3)), _hash(path)) for path in _inputs(*key)]
     files = input_cache[key]
     command = _schema1_command(kind, command, files[0][1])
     return _sha([1, kind, method, point, command, {k: os.getenv(k) for k in environment}, files])

@@ -33,7 +33,7 @@ Each `quick-start-fig*.pdf` sits beside its `reference-fig*.pdf` original.
 ## Rerun the experiments
 
 Keep the [Python environment](#setup) active. A full run needs SSH access to the [submodules](.gitmodules),
-Vivado and one Alveo U50. Git includes the prepared ns-3 traffic inputs.
+Vivado and one Alveo U50. The ns-3 submodule includes the prepared traffic inputs.
 
 ### 1. Build ns-3
 
@@ -48,11 +48,12 @@ git submodule update --init --recursive -- ns3
 )
 ```
 
-Both backbone workloads read [inputs/](inputs/) directly at eight loads from 20% to 90%.
-The main evaluation, ablation and Themis sweep share these files.
+The main evaluation, ablation and Themis sweep share the same backbone inputs at
+eight loads from 20% to 90%. Both ns-3 runners read their inputs directly from
+`ns3/examples/hybrid-buffer/star-sim-backbone-tests/`.
 
-- [MAWI](inputs/mawi-trace/) provides 128 per-port CSVs per load for a 400 µs window.
-- [SNDlib](inputs/sndlib/) provides one `50G-<load>%/matrix.txt` per load.
+- **MAWI** uses 128 per-port CSVs per load in `traces/` for a 400 µs window.
+- **SNDlib** uses one `matrices/brain-201209/50G-<load>%/matrix.txt` per load.
   Each matrix combines 720 hourly BRAIN demand matrices from September 2012 into
   one 400 µs epoch on 128 ports at 50 Gbps using the `group_weighted` mapping.
 

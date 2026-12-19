@@ -62,13 +62,12 @@ def simulation(ns3, task, jobs):
         common.extend(["--enable-themis-varients", "--themis-varients-bm", methods])
     else:
         common.extend(["--baseline-bm", methods])
-    inputs = state.backbone_inputs(ns3, scene)
     if scene == "sndlib":
-        cmd = ["./run-star-sim-backbone-traffic-matrix.sh", *common, "--precomputed-matrix-dir", inputs]
+        cmd = ["./run-star-sim-backbone-traffic-matrix.sh", *common]
         if task.points != backbone.LOADS:
             cmd.extend(["--loads", points])
         return cmd
-    cmd = ["./run-star-sim-backbone-pcap-trace.sh", *common, "--trace-root", inputs]
+    cmd = ["./run-star-sim-backbone-pcap-trace.sh", *common]
     if task.points[0] != backbone.LOADS[0]:
         cmd.extend(["--start-load-percent", task.points[0]])
     if task.points[-1] != backbone.LOADS[-1]:

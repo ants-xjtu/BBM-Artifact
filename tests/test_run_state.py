@@ -30,7 +30,7 @@ class RunStateTests(unittest.TestCase):
         self.assertEqual(first, signature("--parallel=9", "--baseline-bm", "bbm dt", "--start-load-percent", "10"))
         self.assertNotEqual(first, signature("--pkt-size", "996"))
         self.assertNotEqual(first, signature(load=30))
-        traces = self.ns3.parent / "inputs/mawi-trace/50G-400us-400us/prefix-ecmp-8way-timeslice-400us"
+        traces = self.example / state.BACKBONE / "traces/50G-400us-400us/prefix-ecmp-8way-timeslice-400us"
         write(traces / "30%/trace-00.csv", "other")
         self.assertEqual(first, signature())
         for path in (traces / "20%/trace-00.csv", self.ns3 / "run-star-sim-backbone-pcap-trace.sh",
@@ -53,7 +53,7 @@ class RunStateTests(unittest.TestCase):
         def signature():
             return state.signature(self.ns3, "sndlib", "bbm", 20, ())
 
-        inputs = self.ns3.parent / "inputs/sndlib"
+        inputs = self.example / state.BACKBONE / "matrices/brain-201209"
         path = write(inputs / "50G-20%/matrix.txt", "original")
         before = signature()
         write(inputs / "50G-30%/matrix.txt", "other")

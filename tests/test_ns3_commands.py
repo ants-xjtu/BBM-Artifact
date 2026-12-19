@@ -91,17 +91,16 @@ class NativeCommandTests(unittest.TestCase):
                         expected.update(("--enable-themis-varients", "--themis-varients-bm"))
                     else:
                         expected.add("--baseline-bm")
-                    source = "--precomputed-matrix-dir" if scene == "sndlib" else "--trace-root"
-                    expected.add(source)
-                    self.assertEqual(cmd[cmd.index(source) + 1], self.root.parent / "inputs" / scene)
                     self.assertEqual(flags, expected)
 
+    @unittest.skipUnless(Path("ns3/run-star-sim-backbone-pcap-trace.sh").is_file(),
+                         "Requires the pinned ns-3 scripts")
     def test_backbone_inputs_cover_every_load(self):
-        inputs = Path(__file__).resolve().parents[1] / "inputs"
-        traces = inputs / "mawi-trace/50G-400us-400us/prefix-ecmp-8way-timeslice-400us"
+        scenario = Path("ns3/examples/hybrid-buffer/star-sim-backbone-tests")
+        traces = scenario / "traces/50G-400us-400us/prefix-ecmp-8way-timeslice-400us"
         for load in workload_task("ns3-main", "sndlib").points:
             with self.subTest(load=load):
-                matrix = inputs / "sndlib" / f"50G-{load}%" / "matrix.txt"
+                matrix = scenario / "matrices/brain-201209" / f"50G-{load}%" / "matrix.txt"
                 self.assertGreater(matrix.stat().st_size, 0)
                 files = (traces / f"{load}%").glob("trace-*.csv")
                 self.assertEqual({p.name for p in files if p.stat().st_size},
@@ -119,9 +118,9 @@ class NativeCommandTests(unittest.TestCase):
             runs = Path(tmp).joinpath(*ns3.BACKBONE_PATHS["sndlib"].parts[1:], "data/runs")
             self.assertEqual((runs / "selected-xml-files.txt").read_text(), "")
             selected = (runs / "selected-epochs-by-load.tsv").read_text().splitlines()[1:]
+            matrices = root / "examples/hybrid-buffer/star-sim-backbone-tests/matrices/brain-201209"
             self.assertEqual([line.split("\t")[-1] for line in selected],
-                             [str(root.parent / "inputs/sndlib" / f"50G-{p}%/matrix.txt")
-                              for p in task.points])
+                             [str(matrices / f"50G-{p}%/matrix.txt") for p in task.points])
 
     def test_resume_overrides_only_missing_points_or_changed_range_limits(self):
         for scene, points, overrides in (
