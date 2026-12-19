@@ -48,6 +48,10 @@ class BitstreamTests(unittest.TestCase):
             execute.assert_not_called()
         self.assertEqual(list(self.root.iterdir()), [])
 
+    def test_force_option_is_removed(self):
+        self.assertNotIn("--force", self.cli("--help"))
+        self.assertIn("unrecognized arguments: --force", self.cli("--force", status=2))
+
     def git(self, *args):
         return subprocess.check_output(
             ["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
@@ -66,7 +70,7 @@ class BitstreamTests(unittest.TestCase):
         self.git("commit", "-qm", "🧪 test: configure FPGA fixture")
         return self.git("rev-parse", "HEAD")
 
-    def test_pinned_build_resume_and_failed_replacement(self):
+    def test_retry_incomplete_pair_and_skip_completed_build(self):
         pinned = self.revision()
         incomplete = self.revision("touch fpga/hb_switch.ltx")
         failed = self.revision("exit 1")
@@ -79,15 +83,18 @@ class BitstreamTests(unittest.TestCase):
         variant = {"commit": pinned}
         with patch.dict(builder.VARIANTS["scenario-1"], bbm=variant), \
                 patch("shutil.which", return_value=True):
+            for commit, error in ((incomplete, "nonempty"), (failed, "Build failed")):
+                variant["commit"] = commit
+                self.assertIn(error, self.cli(*args, status=1))
+                self.assertEqual((self.destination / "hb_switch.bit").read_text(), "orphan")
+                self.assertFalse((self.destination / "hb_switch.ltx").exists())
+            variant["commit"] = pinned
             self.cli(*args)
+            for name in builder.PAIR:
+                self.assertEqual((self.destination / name).read_text().strip(), pinned)
             with patch("subprocess.run") as execute:
                 self.assertIn("Skipping", self.cli(*args))
                 execute.assert_not_called()
-            for commit, error in ((incomplete, "nonempty"), (failed, "Build failed")):
-                variant["commit"] = commit
-                self.assertIn(error, self.cli(*args, "--force", status=1))
-                for name in builder.PAIR:
-                    self.assertEqual((self.destination / name).read_text().strip(), pinned)
         self.assertEqual({p.name for p in self.destination.iterdir()}, {".gitkeep", *builder.PAIR})
         self.assertEqual(self.git("rev-parse", "HEAD"), failed)
         self.assertEqual(makefile.read_text(), "local edits")
@@ -103,10 +110,9 @@ class BitstreamTests(unittest.TestCase):
                 patch("shutil.which", return_value=True):
             self.assertIn(f"make all -> {self.destination}/", self.cli(*args, "--dry-run"))
             self.cli(*args)
-            for name in builder.PAIR:
-                self.assertEqual((self.destination / name).read_text().strip(), pinned)
-                (self.destination / name).write_text("stale")
-            self.cli(*args, "--force")
+            (self.destination / "hb_switch.bit").write_text("stale")
+            (self.destination / "hb_switch.ltx").write_bytes(b"")
+            self.cli(*args)
         for name in builder.PAIR:
             self.assertEqual((prebuild / name).read_text(), "reviewer " + name)
             self.assertEqual((self.destination / name).read_text().strip(), pinned)

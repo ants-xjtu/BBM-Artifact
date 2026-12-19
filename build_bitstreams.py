@@ -93,7 +93,7 @@ def build_selected(args):
         for method in methods:
             variant = VARIANTS[case][method]
             destination = run.ROOT / "bitstreams" / case / method / "rebuild"
-            if not args.force and complete(destination):
+            if complete(destination):
                 print(f"Skipping existing pair in {destination}", flush=True)
                 continue
             builds.append((destination, variant["commit"]))
@@ -114,7 +114,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--case", choices=VARIANTS, help="Build only this FPGA scenario.")
     parser.add_argument("--method", help="Build one method in the selected scenario.")
-    parser.add_argument("--force", action="store_true", help="Replace existing pairs in rebuild/ only.")
     parser.add_argument("--dry-run", action="store_true", help="Show the plan without Git or Vivado.")
     args = parser.parse_args()
     if args.method is not None and args.method not in VARIANTS.get(args.case, {}):

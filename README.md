@@ -322,13 +322,13 @@ addition to the finished pairs. The script shares the checkout lock with
 `run.py` and leaves the FPGA submodule on its current branch.
 
 If a build fails, fix the error and rerun the same command. The script
-skips complete pairs in `rebuild/` and rebuilds incomplete pairs. Use
-`--force` to replace a complete local pair after a revision changes.
-The script leaves `prebuild/` untouched even with `--force`.
+skips complete pairs in `rebuild/` and rebuilds missing or incomplete pairs.
+To rebuild a design after a revision changes, move its existing pair out
+of `rebuild/` first. The script leaves `prebuild/` untouched.
 
 ```bash
 python build_bitstreams.py --case scenario-2
-python build_bitstreams.py --case scenario-3 --method route-admin --force
+python build_bitstreams.py --case scenario-3 --method route-admin
 ```
 
 ### Run FPGA experiments
