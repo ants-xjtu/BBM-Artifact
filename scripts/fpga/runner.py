@@ -387,7 +387,7 @@ def run_method(root, case, method, mode, runtime, decoder, run, plan, process_on
 
 
 def run_fpga(root, cases, mode, dry_run=False, *, process_only=False, methods=None,
-             force=False, crosscheck=False):
+             force=False, crosscheck=False, stop=None):
     """Collect or reuse methods. Only complete snapshots become public scenarios."""
     if force and process_only:
         raise ValueError("--force cannot be used with --process-only")
@@ -415,6 +415,8 @@ def run_fpga(root, cases, mode, dry_run=False, *, process_only=False, methods=No
             raise FileNotFoundError("Set up Vivado on PATH before running FPGA experiments")
 
     for case, plan in plans.items():
+        if stop is not None and stop.is_set():
+            return
         current, history, previous = plan.current, plan.history, plan.previous
         pending, cached = plan.pending, plan.cached
         if not pending:
@@ -436,6 +438,8 @@ def run_fpga(root, cases, mode, dry_run=False, *, process_only=False, methods=No
         config = import_module(f"scripts.appendix.fpga-supplement.{case}.config").PORT_UTILIZATION_CONFIG
         ready = list(cached)
         for method in pending:
+            if stop is not None and stop.is_set():
+                return
             record = run_method(root, case, method, mode, runtime, decoder, run, plan, process_only, scripts)
             # Keep validated methods if a later board operation fails. Never switch
             # the public scenario or comparison until its entire set is ready.

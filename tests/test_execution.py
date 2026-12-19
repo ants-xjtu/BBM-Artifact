@@ -7,6 +7,7 @@ from io import StringIO
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
+from threading import Event
 import unittest
 from unittest.mock import patch
 
@@ -74,6 +75,16 @@ class ExecutionTests(unittest.TestCase):
             if scene == "mawi-trace":
                 for batch in jobs:
                     self.assertEqual(tuple(range(batch.points[0], batch.points[-1] + 1, 10)), batch.points)
+
+    def test_peer_failure_stops_between_native_batches(self):
+        # Non-contiguous MAWI loads require two separate native invocations.
+        task = Task("ns3-main", "mawi-trace", ("bbm",), (20, 40))
+        args = argparse.Namespace(force=True, dry_run=False, jobs=24)
+        stop = Event()
+        with patch.object(ns3, "run_batch", side_effect=lambda *_: stop.set()) as dispatch:
+            count = ns3.simulate(run.ROOT / "ns3", task, args, set(), stop=stop)
+        self.assertEqual(count, 1)
+        self.assertEqual(dispatch.call_count, 1)
 
     def test_retry_after_one_failed_point_keeps_success_and_restores_old_data(self):
         task = Task("crosscheck", MOTIVATION, ("bbm", "dt"))

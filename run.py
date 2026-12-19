@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Run serial experiment groups. Live FPGA tasks reprogram the board."""
+"""Run one serial queue per platform. Live FPGA tasks reprogram the board."""
 
 import argparse
 import csv
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager, nullcontext
 import fcntl
 from itertools import groupby
@@ -11,6 +12,7 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from threading import Event
 
 from scripts.cases import BACKBONE, FPGA, add_case_argument, selected_cases
 from scripts.evaluation.ns3 import ai, backbone, themis
@@ -172,7 +174,8 @@ def exclusive_run():
         os.close(fd)
 
 
-def run_plan(tasks, args):
+def run_queue(tasks, args, *, stop=None):
+    """Run a platform queue, or the complete serial plan for a live build."""
     planned = set()
     pending = 0
     done = 0
@@ -180,30 +183,67 @@ def run_plan(tasks, args):
     for group, grouped in groupby(tasks, key=lambda task: task.group):
         batch = list(grouped)
         if group == "fpga":
+            if stop is not None and stop.is_set():
+                return
             # Preflight every requested bitstream before touching the shared board.
             cases = tuple(dict.fromkeys(task.scenario for task in batch))
-            print(f"[{done + 1}–{done + len(batch)}/{len(tasks)}] fpga", flush=True)
+            print(f"[fpga {done + 1}–{done + len(batch)}/{len(tasks)}] {', '.join(cases)}", flush=True)
             runner.run_fpga(ROOT, cases, mode, args.dry_run, process_only=args.process_only,
-                            methods=(args.method,) if args.method else None, force=args.force)
+                            methods=(args.method,) if args.method else None, force=args.force, stop=stop)
             done += len(batch)
             continue
         for task in batch:
+            if stop is not None and stop.is_set():
+                return
             done += 1
-            print(f"[{done}/{len(tasks)}] {group}/{task.scenario} ({task.platform})", flush=True)
+            print(f"[{task.platform} {done}/{len(tasks)}] {group}/{task.scenario}", flush=True)
             if task.platform == "ns3":
                 if not args.process_only:
-                    pending += ns3.simulate(ROOT / "ns3", task, args, planned)
+                    pending += ns3.simulate(ROOT / "ns3", task, args, planned, stop=stop)
+                    if stop is not None and stop.is_set():
+                        return
                 summarize(task, args)
             elif args.case == "all":
                 runner.publish_crosscheck(ROOT, args.dry_run)
             else:
                 runner.run_fpga(ROOT, (task.scenario,), mode, args.dry_run,
                                 process_only=args.process_only, methods=task.methods,
-                                force=args.force, crosscheck=True)
+                                force=args.force, crosscheck=True, stop=stop)
     if planned:
         action = "to run" if args.dry_run else "run"
         print(f"ns-3: {len(planned)} unique simulations, {pending} {action}, "
               f"{len(planned) - pending} reused from previous runs.")
+
+
+def run_plan(tasks, args):
+    queues = {}
+    for task in tasks:
+        queues.setdefault(task.platform, []).append(task)
+    if len(queues) < 2 or (args.bitstream == "build" and not args.process_only):
+        if len(queues) == 2:
+            print("The platforms run serially for FPGA bitstream builds.", flush=True)
+        run_queue(tasks, args)
+        return
+
+    print("ns-3 and FPGA run in parallel, with one serial queue per platform.", flush=True)
+    if args.dry_run:
+        # Print complete queues in a stable order without launching either worker.
+        for queue in queues.values():
+            run_queue(queue, args)
+        return
+
+    stop = Event()
+    with ThreadPoolExecutor(max_workers=2, thread_name_prefix="platform") as pool:
+        try:
+            futures = [pool.submit(run_queue, queue, args, stop=stop) for queue in queues.values()]
+            for future in as_completed(futures):
+                future.result()
+        except BaseException as exc:
+            # Let active native commands finish and save valid outputs before unlocking.
+            stop.set()
+            print(f"Stopping both queues after {type(exc).__name__}. Waiting for active work to finish.",
+                  file=sys.stderr, flush=True)
+            raise
 
 
 def main():

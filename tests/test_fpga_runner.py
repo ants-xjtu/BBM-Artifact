@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
+from threading import Event
 import unittest
 from unittest.mock import patch
 
@@ -393,6 +394,23 @@ awk -v n="$samples" 'BEGIN {for (i=1; i<=n; i++) print i ",1,1,1,1"}' >> voq_len
             self.assertEqual(capture.call_count, 2)
         self.assertTrue((self.scenario / "bbm/port.csv").samefile(partial / "bbm/port.csv"))
         self.assertTrue((self.scenario / "dt/run/probe_52.csv").is_file())
+
+    def test_peer_failure_finishes_active_capture_and_skips_next_method(self):
+        self.images()
+        self.runtime()
+        stop = Event()
+        capture = runner.capture
+
+        def finish(*args):
+            stop.set()
+            capture(*args)
+
+        with patch.object(runner, "capture", side_effect=finish) as launched:
+            runner.run_fpga(self.root, ("scenario-1",), "prebuilt", stop=stop)
+        self.assertEqual(launched.call_count, 1)
+        self.assertFalse(self.scenario.exists())
+        partial = self.fpga / "results/.runs/scenario-1/.available"
+        self.assertTrue((partial / "bbm/.capture.json").is_file())
 
     def test_method_cache_collects_only_missing_or_changed_firmware(self):
         self.images()

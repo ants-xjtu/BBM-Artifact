@@ -109,9 +109,24 @@ Using a workload name directly as the case selects both groups for it.
 | `all` | All listed panels | Both platforms including the comparison | 64 |
 
 **A live run that includes FPGA measurements can reprogram the board.**
-Preview the complete plan with `python run.py --case all --dry-run`. Run
-one `run.py` command at a time per checkout. The runner waits for each
-script to finish before starting the next. FPGA methods run serially.
+Preview the complete plan with `python run.py --case all --dry-run`.
+Only one live `run.py` command can hold the checkout lock at a time.
+
+For `main`, `all` and two-platform `crosscheck`, ns-3 and FPGA run in
+parallel by default. Each platform runs its own tasks in order. The dry
+run lists the queues separately so the preview stays readable.
+
+| Platform | Order within `--case all` |
+| --- | --- |
+| ns-3 | Main workloads (MAWI, SNDlib, AI), Themis sweep in the same order, then the motivation experiment for crosscheck |
+| FPGA | Scenarios 1–4, one method at a time, then reuse the Scenario 2 BBM and DT captures for crosscheck |
+
+With `--bitstream build`, the platforms run serially to avoid overlapping
+Vivado builds with simulations. The full sequence is main ns-3 workloads,
+FPGA scenarios, Themis sweep, then crosscheck. With `--process-only`, the
+two queues can always run in parallel because no builds take place.
+If either queue fails, the runner stops scheduling new batches and methods,
+waits for work in progress to finish, and exits with an error.
 
 Use `-j N` or `--jobs N` to set the ns-3 concurrency limit (default 24).
 `run.py` passes this limit to the native simulation, matrix preparation
@@ -119,8 +134,7 @@ and summary scripts. Each script schedules its own work. For example,
 `python run.py --case ns3-main -j 8` runs the three workloads in sequence
 with up to eight simulations at a time within each workload.
 
-`all` runs the main ns-3 experiments, FPGA scenarios, Themis sweep and
-crosscheck in that order. Starting from an empty results tree needs **374
+Starting `all` from an empty results tree needs **374
 ns-3 simulations and 15 FPGA scenario/method combinations**. The main
 experiments use 132 simulations. The sweep needs 260 results and shares
 20 of them with the main experiments. The crosscheck adds two simulations

@@ -1,1 +1,1 @@
-"""Plan serial experiments and dispatch native runners."""
+"""Plan per-platform queues and dispatch native runners."""
