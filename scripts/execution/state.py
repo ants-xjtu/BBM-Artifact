@@ -13,7 +13,6 @@ import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from scripts.appendix.crosscheck import summarize as crosscheck
 from .planner import MOTIVATION
 
 
@@ -231,31 +230,14 @@ def _ai(directory):
     return files
 
 
-def _motivation(directory):
-    suffix = f"star-sim-test-05-{directory.name}.csv"
-    files = []
-    for memory in ("sram", "dram"):
-        usage = directory / memory / f"{memory}-buffer-usage-{suffix}"
-        crosscheck._occupancy(usage, memory)
-        files.append(usage)
-    rates = directory / "dram" / f"dram-throughput-{suffix}"
-    crosscheck._throughput(rates)
-    files.append(rates)
-    log = directory / "run.log"
-    if log.exists():
-        if "Simulation Done at sim time:" not in log.read_text(encoding="utf-8"):
-            raise ValueError("incomplete motivation simulation")
-        files.append(log)
-    return files
-
-
 def _snapshot(directory, kind):
     if kind in ("mawi-trace", "sndlib"):
         files = _backbone(directory, kind)
     elif kind == "leaf-spine-ai":
         files = _ai(directory)
     elif kind == MOTIVATION:
-        files = _motivation(directory)
+        reader = import_module("ns3.examples.hybrid-buffer.tools.summarize_motivation_crosscheck")
+        files = reader.read_run(directory).files
     else:
         raise ValueError(f"unsupported ns-3 case: {kind}")
     versions = {}

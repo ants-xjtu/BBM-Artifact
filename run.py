@@ -29,7 +29,8 @@ DEFAULT_JOBS = 24
 def processing(scene, jobs, *, methods=(), source=None, output=None):
     tools = ROOT / "ns3/examples/hybrid-buffer/tools"
     source = source or ns3.raw_root(ROOT / "ns3", scene)
-    output = output or RESULTS / NS3_EVALUATION / scene
+    if output is None:
+        output = RESULTS / CROSSCHECK / "ns3" if scene == MOTIVATION else RESULTS / NS3_EVALUATION / scene
     if scene in BACKBONE:
         flags = (["--segment-us", "400", "--link-gbps", "50", "--port-count", "128"]
                  if scene == "mawi-trace" else [])
@@ -40,6 +41,9 @@ def processing(scene, jobs, *, methods=(), source=None, output=None):
     elif scene == "leaf-spine-ai":
         tool = "summarize_leaf_spine_ai_workload.py"
         args = [source, "--workers", jobs]
+    elif scene == MOTIVATION:
+        tool = "summarize_motivation_crosscheck.py"
+        args = [source]
     else:
         raise ValueError(f"unsupported ns-3 case: {scene}")
     return [sys.executable, tools / tool, *args, "--output-dir", output]
@@ -79,12 +83,12 @@ def publish_evaluation(scene, summaries, dry_run):
 def summarize(task, args):
     """Stage only the selected view, including previously completed points."""
     scene = task.scenario
-    raw = ns3.raw_root(ROOT / "ns3", scene)
     if scene == MOTIVATION:
-        execute([sys.executable, ROOT / "scripts" / CROSSCHECK / "summarize.py", raw,
-                 "--output-dir", RESULTS / CROSSCHECK / "ns3"], args.dry_run)
+        # The native tool publishes the two crosscheck tables together.
+        execute(processing(scene, args.jobs), args.dry_run)
         return
 
+    raw = ns3.raw_root(ROOT / "ns3", scene)
     sweep = task.group == "themis-sweep"
     section = THEMIS_SWEEP if sweep else NS3_EVALUATION
     if not args.dry_run:

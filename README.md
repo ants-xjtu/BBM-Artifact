@@ -109,6 +109,13 @@ MAWI and SNDlib each use `bm-summary.csv`. Figures 26 and 30 read the
 `leaf-spine-ai/ai-workload-summary.csv`. To refresh these tables from saved
 simulations, run `python run.py --case themis-sweep --process-only`.
 
+For Figures 24 and 25, the ns-3 tool `summarize_motivation_crosscheck.py`
+reads the BBM and DT runs of `star-sim-motivation-02`. It writes occupancy
+events to `buffer-occupancy.csv` and 5 µs DRAM bandwidth averages to
+`memory-throughput.csv` under `results/appendix/crosscheck/ns3/`.
+Run `python run.py --case crosscheck --platform ns3 --process-only` to
+refresh both tables from saved runs without accessing the FPGA.
+
 ```bash
 python plot.py --case all --reproduce
 find figures -type f -name 'reproduce-fig*.pdf' -size +0c | wc -l

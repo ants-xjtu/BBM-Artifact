@@ -302,7 +302,7 @@ class LayoutTests(unittest.TestCase):
             "process_backbone_summary_data.py", "summarize.py",
             "summarize_leaf_spine_ai_workload.py",
             "process_backbone_summary_data.py", "process_backbone_summary_data.py",
-            "summarize_leaf_spine_ai_workload.py", "summarize.py",
+            "summarize_leaf_spine_ai_workload.py", "summarize_motivation_crosscheck.py",
         ])
         for native, extract in ((commands[0], commands[1]), (commands[2], commands[3])):
             self.assertEqual(extract[1], run.ROOT / "scripts" / layout.ABLATION / "summarize.py")
@@ -310,7 +310,11 @@ class LayoutTests(unittest.TestCase):
         for native, workload in zip(commands[5:7], BACKBONE):
             self.assertEqual(native[native.index("--bm") + 1:-2], list(themis.METHODS))
             self.assertEqual(native[-1].name, workload)
-        self.assertEqual(commands[-1][-1], run.RESULTS / layout.CROSSCHECK / "ns3")
+        self.assertEqual(commands[-1][1:], [
+            run.ROOT / "ns3/examples/hybrid-buffer/tools/summarize_motivation_crosscheck.py",
+            run.ROOT / "ns3/results/star-sim-motivation/star-sim-motivation-02",
+            "--output-dir", run.RESULTS / layout.CROSSCHECK / "ns3",
+        ])
         shared = dict(dry_run=True, process_only=True, force=False, image_source="prebuild")
         self.assertEqual(run_fpga.call_args_list, [
             call(run.ROOT, tuple(FPGA), methods=None, scope="fpga", **shared),
