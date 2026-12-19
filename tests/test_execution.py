@@ -7,7 +7,7 @@ from io import StringIO
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
-from threading import current_thread
+from threading import Event, current_thread
 import unittest
 from unittest.mock import patch
 
@@ -21,7 +21,7 @@ from scripts.layout import NS3_EVALUATION, THEMIS_SWEEP
 
 
 class ExecutionTests(unittest.TestCase):
-    def test_plan_matches_paper_points_and_serial_order(self):
+    def test_plan_matches_paper_points_and_group_order(self):
         plan = build_plan("all", CASES)
         self.assertEqual([t.group for t in plan], ["ns3-main"] * 3 + ["fpga"] * 15
                          + ["themis-sweep"] * 3 + ["crosscheck"] * 2)
@@ -76,50 +76,105 @@ class ExecutionTests(unittest.TestCase):
                 for batch in jobs:
                     self.assertEqual(tuple(range(batch.points[0], batch.points[-1] + 1, 10)), batch.points)
 
-    def test_mixed_plans_run_serially_in_preview_order(self):
-        thread = current_thread()
+    @staticmethod
+    def platform_plan(case, *options, dry_run=False):
+        # Parse the real CLI even in checkouts without the simulator submodule.
+        with patch("sys.argv", ["run.py", "--case", case, *options, "--dry-run"]):
+            args, tasks = run.arguments()
+        args.dry_run = dry_run
+        return tasks, args
+
+    def test_platform_queues_overlap_and_preserve_their_own_order(self):
         for case in ("main", "all", "crosscheck"):
-            for process_only, dry_run in ((False, False), (True, False), (False, True)):
-                with self.subTest(case=case, process_only=process_only, dry_run=dry_run):
-                    tasks = build_plan(case, GROUPS.get(case, (case,)))
-                    args = argparse.Namespace(case=case, process_only=process_only, dry_run=dry_run,
-                                              method=None, force=False, jobs=24, fpga_images="prebuild")
-                    calls = []
+            for options in ((), ("--process-only",)):
+                with self.subTest(case=case, options=options):
+                    self.check_overlap(*self.platform_plan(case, *options))
 
-                    def record(step):
-                        self.assertIs(current_thread(), thread)
-                        calls.append(step)
-                        return 0
+    def check_overlap(self, tasks, args):
+        started, finished = Event(), Event()
+        ns3_steps, fpga_steps = [], []
+        expected_fpga = [] if args.case == "crosscheck" else [tuple(FPGA)]
+        if args.case != "main":
+            expected_fpga.append(("scenario-2",))
 
-                    def capture(root, cases, **kwargs):
-                        self.assertEqual(kwargs["process_only"], process_only)
-                        self.assertEqual(kwargs["dry_run"], dry_run)
-                        self.assertEqual(kwargs.get("crosscheck", False), cases == ("scenario-2",))
-                        record(cases)
+        def step(stage, task):
+            ns3_steps.append((stage, task))
+            if len(ns3_steps) == 1:
+                # The FPGA queue can finish, including its independent comparison,
+                # while the first ns-3 task is still running.
+                started.set()
+                self.assertTrue(finished.wait(5), "FPGA queue blocked behind ns-3")
+            return 0
 
-                    with redirect_stdout(StringIO()), patch.object(run.runner, "run_fpga", capture), \
-                            patch.object(ns3, "simulate", lambda _, task, *a: record(("run", task))), \
-                            patch.object(run, "summarize", lambda task, _: record(("summary", task))):
-                        run.run_plan(tasks, args)
+        def capture(root, cases, **kwargs):
+            self.assertTrue(started.wait(5), "ns-3 queue blocked behind FPGA")
+            self.assertEqual(kwargs["process_only"], args.process_only)
+            self.assertEqual(kwargs.get("crosscheck", False), cases == ("scenario-2",))
+            if cases == ("scenario-2",):
+                self.assertEqual(kwargs["methods"], ("bbm", "dt"))
+            fpga_steps.append(cases)
+            if len(fpga_steps) == len(expected_fpga):
+                finished.set()
 
-                    expected = []
-                    for task in tasks:
-                        if task.platform == "ns3":
-                            if not process_only:
-                                expected.append(("run", task))
-                            expected.append(("summary", task))
-                        elif task.group == "crosscheck":
-                            expected.append(("scenario-2",))
-                        elif tuple(FPGA) not in expected:
-                            expected.append(tuple(FPGA))
-                    self.assertEqual(calls, expected)
+        with redirect_stdout(StringIO()), patch.object(run.runner, "run_fpga", capture), \
+                patch.object(ns3, "simulate", lambda _, task, *a, **kw: step("run", task)), \
+                patch.object(run, "summarize", lambda task, _: step("summary", task)):
+            run.run_plan(tasks, args)
 
-    def test_ns3_failure_prevents_fpga_dispatch(self):
-        args = argparse.Namespace(case="main", dry_run=False, process_only=False)
-        with patch.object(ns3, "simulate", side_effect=ValueError("failed simulation")), \
-                patch.object(run.runner, "run_fpga") as capture, self.assertRaisesRegex(ValueError, "failed"):
-            run.run_plan(build_plan("main", GROUPS["main"]), args)
-        capture.assert_not_called()
+        stages = ("summary",) if args.process_only else ("run", "summary")
+        self.assertEqual(ns3_steps, [(stage, t) for t in tasks if t.platform == "ns3" for stage in stages])
+        self.assertEqual(fpga_steps, expected_fpga)
+
+    def test_single_platform_serial_override_and_previews_run_without_workers(self):
+        main = ["ns3-main"] * 3
+        sweep = ["themis-sweep"] * 3
+        for case, options, dry_run, expected in (
+            ("ns3-main", (), False, main),
+            ("fpga", (), False, ["fpga"]),
+            ("all", ("--serial-platforms",), False, main + ["fpga"] + sweep + ["crosscheck", "pair"]),
+            ("all", (), True, main + sweep + ["crosscheck", "fpga", "pair"]),
+        ):
+            with self.subTest(case=case, options=options, dry_run=dry_run):
+                tasks, args = self.platform_plan(case, *options, dry_run=dry_run)
+                calls = []
+                thread = current_thread()
+
+                def record(step):
+                    self.assertIs(current_thread(), thread)
+                    calls.append(step)
+
+                with redirect_stdout(StringIO()), patch.object(ns3, "simulate", return_value=0), \
+                        patch.object(run, "summarize", lambda task, _: record(task.group)), \
+                        patch.object(run.runner, "run_fpga", lambda *a, **kw:
+                                     record("pair" if kw.get("crosscheck") else "fpga")):
+                    run.run_plan(tasks, args)
+                self.assertEqual(calls, expected)
+
+    def test_either_platform_failure_stops_new_work_and_joins_active_work(self):
+        for failed in ("ns3", "fpga"):
+            with self.subTest(failed=failed):
+                started, finished = Event(), Event()
+                calls = []
+
+                def work(platform, stop):
+                    calls.append(platform)
+                    if platform == failed:
+                        self.assertTrue(started.wait(5))
+                        raise ValueError(f"{failed} failed")
+                    started.set()
+                    if stop.wait(5):
+                        finished.set()
+                    return 0
+
+                with redirect_stdout(StringIO()), redirect_stderr(StringIO()), \
+                        patch.object(ns3, "simulate", lambda *a, stop: work("ns3", stop)), \
+                        patch.object(run.runner, "run_fpga", lambda *a, stop, **kw: work("fpga", stop)), \
+                        patch.object(run, "summarize") as summarize, \
+                        self.assertRaisesRegex(ValueError, f"{failed} failed"):
+                    run.run_plan(*self.platform_plan("all"))
+                self.assertTrue(finished.is_set())
+                self.assertCountEqual(calls, ["ns3", "fpga"])
+                summarize.assert_not_called()
 
     def test_retry_after_one_failed_point_keeps_success_and_restores_old_data(self):
         task = Task("crosscheck", MOTIVATION, ("bbm", "dt"))

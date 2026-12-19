@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Run experiment groups in order. Live FPGA tasks use prebuilt images and reprogram the board."""
+"""Run ns-3 and FPGA in parallel with one serial queue per platform. Live FPGA tasks reprogram the board."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import csv
 from contextlib import contextmanager, nullcontext
 import fcntl
@@ -11,6 +12,7 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from threading import Event
 
 from scripts.cases import BACKBONE, FPGA, add_case_argument, selected_cases
 from scripts.evaluation.ns3 import ai, backbone, themis
@@ -129,6 +131,8 @@ def arguments():
                         help="Use reviewer images (prebuild, default) or local images (rebuild) for FPGA captures.")
     parser.add_argument("--platform", choices=("ns3", "fpga"),
                         help="Run one side of crosscheck. FPGA captures are independent of scenario-2.")
+    parser.add_argument("--serial-platforms", action="store_true",
+                        help="Run experiment groups sequentially. Each ns-3 script still uses --jobs.")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--process-only", action="store_true",
                       help="Reprocess saved records without simulation, compilation or board access.")
@@ -173,38 +177,85 @@ def exclusive_run():
         os.close(fd)
 
 
-def run_plan(tasks, args):
-    """Run one group at a time and let native ns-3 scripts schedule their jobs."""
+def run_queue(tasks, args, *, stop=None):
+    """Process one ordered queue, including each task's post-processing."""
     planned = set()
     pending = 0
     done = 0
+    cancellation = {"stop": stop} if stop is not None else {}
     for group, grouped in groupby(tasks, key=lambda task: task.group):
         batch = list(grouped)
         if group == "fpga":
+            if stop is not None and stop.is_set():
+                return
             # Preflight every requested bitstream before touching the shared board.
             cases = tuple(dict.fromkeys(task.scenario for task in batch))
             print(f"[fpga {done + 1}–{done + len(batch)}/{len(tasks)}] {', '.join(cases)}", flush=True)
             runner.run_fpga(ROOT, cases, dry_run=args.dry_run, process_only=args.process_only,
                             methods=(args.method,) if args.method else None, force=args.force,
                             image_source=args.fpga_images,
-                            scope="main" if args.case == "main" else "fpga")
+                            scope="main" if args.case == "main" else "fpga", **cancellation)
             done += len(batch)
             continue
         for task in batch:
+            if stop is not None and stop.is_set():
+                return
             done += 1
             print(f"[{task.platform} {done}/{len(tasks)}] {group}/{task.scenario}", flush=True)
             if task.platform == "ns3":
                 if not args.process_only:
-                    pending += ns3.simulate(ROOT / "ns3", task, args, planned)
+                    pending += ns3.simulate(ROOT / "ns3", task, args, planned, **cancellation)
+                    if stop is not None and stop.is_set():
+                        return
                 summarize(task, args)
             else:
                 runner.run_fpga(ROOT, (task.scenario,), dry_run=args.dry_run,
                                 process_only=args.process_only, methods=task.methods,
-                                force=args.force, crosscheck=True, image_source=args.fpga_images)
+                                force=args.force, crosscheck=True, image_source=args.fpga_images,
+                                **cancellation)
     if planned:
         action = "to run" if args.dry_run else "run"
         print(f"ns-3: {len(planned)} unique simulations, {pending} {action}, "
               f"{len(planned) - pending} reused from previous runs.")
+
+
+def run_plan(tasks, args):
+    """Keep the original order within each platform and run both queues concurrently."""
+    queues = {}
+    for task in tasks:
+        queues.setdefault(task.platform, []).append(task)
+    if len(queues) < 2 or args.serial_platforms:
+        run_queue(tasks, args)
+        return
+
+    print("ns-3 and FPGA run in parallel, with one serial queue per platform.", flush=True)
+    if args.dry_run:
+        # Keep previews deterministic and avoid creating worker threads.
+        for queue in queues.values():
+            run_queue(queue, args)
+        return
+
+    stop = Event()
+
+    def worker(queue):
+        try:
+            run_queue(queue, args, stop=stop)
+        except BaseException:
+            # Signal the other queue immediately, before the main thread wakes.
+            stop.set()
+            raise
+
+    with ThreadPoolExecutor(max_workers=2, thread_name_prefix="platform") as pool:
+        try:
+            futures = [pool.submit(worker, queue) for queue in queues.values()]
+            for future in as_completed(futures):
+                future.result()
+        except BaseException as exc:
+            # Also handle interrupts on the main thread. Join workers before unlocking.
+            stop.set()
+            print(f"Stopping both queues after {type(exc).__name__}. Waiting for active work to finish.",
+                  file=sys.stderr, flush=True)
+            raise
 
 
 def main():

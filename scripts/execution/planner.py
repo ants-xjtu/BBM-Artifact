@@ -39,7 +39,7 @@ def workload_task(group, scenario):
 
 
 def build_plan(case, scenes, method=None, platform=None):
-    """Run main workloads and FPGA scenarios before the sweep and crosscheck."""
+    """Build a plan whose relative order is preserved in each platform queue."""
     tasks = []
     workloads = [s for s in scenes if s in NS3_CASES]
     groups = ns3_groups(case)

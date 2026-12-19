@@ -108,6 +108,16 @@ command -v vivado && command -v tclsh
 Choose **one** block. `run.py` generates and processes the data. Once it succeeds,
 `plot.py` draws the figures from the new results.
 
+When a selection includes both platforms (`main`, `all`, or `crosscheck`),
+`run.py` starts the ns-3 and FPGA queues in parallel. Each queue runs its
+tasks in order. Only one FPGA method runs at a time. The `-j` limit applies
+to the native ns-3 scripts. Reprocessing follows the same queue order.
+Use `--serial-platforms` to run one experiment group at a time, or
+`--dry-run` to preview each queue without launching jobs.
+
+If a task fails, the runner stops scheduling new batches and FPGA methods.
+It waits for active work to finish before releasing the checkout lock.
+
 **A. With supplied FPGA images.** Place each matching `hb_switch.bit` and
 `hb_switch.ltx` pair in `bitstreams/scenario-N/<method>/prebuild/` for all
 [15 designs](scripts/fpga/variants.json). Git excludes these files.

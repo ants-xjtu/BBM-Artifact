@@ -5,6 +5,7 @@ from io import StringIO
 from pathlib import Path
 import shlex
 from tempfile import TemporaryDirectory
+from threading import Event
 import unittest
 from unittest.mock import patch
 
@@ -148,6 +149,23 @@ class MeasurementTests(unittest.TestCase):
             self.collect(crosscheck=True, process_only=True)
         self.assertEqual(self.collect(crosscheck=True), {"dt": {"sram_usage"}})
         self.assertFalse(self.collect())
+
+    def test_ns3_failure_finishes_active_fpga_method_and_stops_before_dt(self):
+        self.install_runtime()
+        stop = Event()
+
+        def finish_bbm(work, command, *args):
+            if command.name == "run.sh":
+                stop.set()
+            self.native_script(work, command, *args)
+
+        with patch.object(runner, "run_script", finish_bbm):
+            self.assertEqual(self.collect(crosscheck=True, stop=stop), {"bbm": COMPARISON})
+        self.assertFalse(self.comparison.is_symlink())
+        saved = self.fpga / "results/.runs/crosscheck/.available/bbm"
+        self.assertTrue((saved / ".capture.json").is_file())
+        self.assertEqual(self.collect(crosscheck=True), {"dt": COMPARISON})
+        self.assertTrue(self.comparison.is_symlink())
 
     def test_only_the_missing_raw_probe_requires_hardware(self):
         self.install_runtime()

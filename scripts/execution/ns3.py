@@ -148,11 +148,13 @@ def run_batch(ns3, batch, command):
             raise ValueError("Incomplete ns-3 runs: " + ", ".join(failures))
 
 
-def simulate(ns3, task, args, planned):
+def simulate(ns3, task, args, planned, *, stop=None):
     """One blocking native invocation per distinct missing parameter grid."""
     scene = task.scenario
     pending = set()
     for method, point in task.grid():
+        if stop is not None and stop.is_set():
+            return 0
         key = (scene, method, point)
         if key in planned:
             continue
@@ -166,11 +168,15 @@ def simulate(ns3, task, args, planned):
     matrix = None
     if pending and scene == "sndlib":
         matrix = "<input-id>" if args.dry_run else state.sndlib_matrix_id(ns3)
+    dispatched = 0
     for batch in batches(task, pending):
+        if stop is not None and stop.is_set():
+            return dispatched
         command = simulation(ns3, batch, args.jobs, matrix)
         if args.dry_run:
             execute(ns3, command, True)
         else:
             run_batch(ns3, batch, command)
+        dispatched += len(batch.methods) * len(batch.points)
     planned.update((scene, method, point) for method, point in task.grid())
-    return len(pending)
+    return dispatched

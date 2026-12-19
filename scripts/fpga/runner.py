@@ -505,7 +505,7 @@ def run_method(case, method, runtime, decoder, run, plan, scripts, scope, ready)
 
 
 def run_fpga(root, cases, *, dry_run=False, process_only=False, methods=None,
-             force=False, crosscheck=False, image_source="prebuild", scope="fpga"):
+             force=False, crosscheck=False, image_source="prebuild", scope="fpga", stop=None):
     """Collect or reuse methods. Only complete snapshots become public scenarios."""
     if force and process_only:
         raise ValueError("--force cannot be used with --process-only")
@@ -524,7 +524,7 @@ def run_fpga(root, cases, *, dry_run=False, process_only=False, methods=None,
                                 not set(methods).issubset(VARIANTS[cases[0]])):
         raise ValueError("Select valid FPGA methods for a single scenario")
     plans, profiles = plan_fpga(root, cases, dry_run, process_only, methods, force, scope, image_source)
-    if dry_run:
+    if dry_run or (stop is not None and stop.is_set()):
         return
 
     source = root / "fpga"
@@ -537,6 +537,8 @@ def run_fpga(root, cases, *, dry_run=False, process_only=False, methods=None,
             raise FileNotFoundError("Set up Vivado on PATH before running FPGA experiments")
 
     for case, plan in plans.items():
+        if stop is not None and stop.is_set():
+            return
         current, history, previous = plan.current, plan.history, plan.previous
         pending, cached = list(plan.pending), plan.cached
         if not pending:
@@ -573,6 +575,9 @@ def run_fpga(root, cases, *, dry_run=False, process_only=False, methods=None,
                     shutil.copytree(previous / method, run / method, copy_function=os.link)
         ready = list(cached)
         for method in pending:
+            # Finish and validate the active method before stopping at this boundary.
+            if stop is not None and stop.is_set():
+                return
             run_method(case, method, runtime, decoder, run, plan, scripts, scope, ready)
             ready.append(method)
             if save_progress and method != pending[-1]:

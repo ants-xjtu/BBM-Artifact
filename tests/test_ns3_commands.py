@@ -2,6 +2,8 @@
 
 import os
 from pathlib import Path
+from threading import Event
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -12,6 +14,18 @@ from scripts.execution.planner import Task, workload_task
 
 class NativeCommandTests(unittest.TestCase):
     root = Path("/artifact/ns3")
+
+    def test_fpga_failure_stops_before_next_native_batch(self):
+        # The two disjoint MAWI loads need separate native invocations.
+        task = Task("ns3-main", "mawi-trace", ("bbm",), (20, 40))
+        args = SimpleNamespace(force=True, dry_run=False, jobs=24)
+        stop = Event()
+        planned = set()
+        with patch.object(ns3, "run_batch", side_effect=lambda *_: stop.set()) as dispatch:
+            count = ns3.simulate(self.root, task, args, planned, stop=stop)
+        self.assertEqual(count, 1)
+        dispatch.assert_called_once()
+        self.assertNotIn(("mawi-trace", "bbm", 40), planned)
 
     def test_summaries_only_override_the_required_parameters(self):
         for scene in ("leaf-spine-ai", "mawi-trace", "sndlib"):

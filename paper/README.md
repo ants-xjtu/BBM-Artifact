@@ -76,7 +76,8 @@ reproduce-fig14b.pdf    Local results
 
 ### Compare both platforms
 
-The `crosscheck` case runs both sides of the comparison. To run them separately
+The `crosscheck` case runs ns-3 and FPGA in parallel by default. The FPGA
+queue captures BBM first and then DT. To run the platforms separately
 after [setup](../README.md#detailed-instructions), use the commands below. The
 ns-3 side generates its own traffic. The FPGA side uses independent captures
 and can reprogram the board. Plotting requires both sides.
