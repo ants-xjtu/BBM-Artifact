@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 
 from scripts.cases import BACKBONE, FPGA, NS3_CASES, add_case_argument, selected_cases
 from scripts.layout import (
-    CROSSCHECK, FPGA_SECTIONS, NS3_EVALUATION, THEMIS_SWEEP,
+    ABLATION, CROSSCHECK, FPGA_SECTIONS, NS3_EVALUATION, THEMIS_SWEEP,
     crosscheck_captures, crosscheck_directory, fpga_directory, fpga_path, has_capture, ns3_directory,
 )
 
@@ -75,6 +75,7 @@ def plot_scenarios(scenes, data, output):
                 module = plotter(NS3_EVALUATION / scene)
                 if scene in BACKBONE:
                     module.render(losses[scene], output, upper)
+                    plotter(ABLATION).render(ns3_directory(data, scene, ABLATION), output, scene)
                 else:
                     module.render(ns3_directory(data, scene), output)
                 plotter(THEMIS_SWEEP).render(ns3_directory(data, scene, THEMIS_SWEEP), output, scene)

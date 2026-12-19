@@ -3,6 +3,7 @@
 from collections import Counter
 import csv
 from pathlib import Path
+from shutil import copyfile
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
@@ -26,7 +27,7 @@ class LayoutTests(unittest.TestCase):
         directories = {Path(row["scripts"]).parent.relative_to("scripts") for row in rows}
         expected = {section / f"scenario-{n}" for section in layout.FPGA_SECTIONS for n in range(1, 5)}
         expected.update(layout.NS3_EVALUATION / name for name in NS3_CASES)
-        expected.update((layout.CROSSCHECK, layout.THEMIS_SWEEP))
+        expected.update((layout.ABLATION, layout.CROSSCHECK, layout.THEMIS_SWEEP))
         self.assertEqual(directories, expected)
         for directory in directories:
             with self.subTest(directory=directory):
@@ -53,6 +54,11 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(len(references), 64)
         self.assertEqual(set((plot.ROOT / "figures").rglob("reference-*.pdf")), references)
         self.assertEqual(sections, {"motivation": 14, "evaluation": 16, "appendix": 34})
+        self.assertEqual(
+            {row["scenario"]: row["pdf"] for row in rows if row["figure"] == "17"},
+            {"mawi-trace": "figures/evaluation/ablation/reference-fig17a.pdf",
+             "sndlib": "figures/evaluation/ablation/reference-fig17b.pdf"},
+        )
 
     def test_archive_mirrors_section_layout(self):
         for case in plot.FPGA:
@@ -160,6 +166,54 @@ class LayoutTests(unittest.TestCase):
                             self.assertTrue(selected)
                             self.assertEqual(list(csv.DictReader(dst)), selected)
 
+    def test_ablation_summaries_select_four_methods_from_each_backbone(self):
+        table = Path("across-load/bm-summary.csv")
+        methods = {"bbm", "bbm-bandwidth-agnostic", "dt-spill", "dt"}
+        with TemporaryDirectory() as tmp, patch.object(run, "RESULTS", Path(tmp)):
+            for workload in BACKBONE:
+                with self.subTest(workload=workload):
+                    source = run.RESULTS / layout.NS3_EVALUATION / workload
+                    target = run.RESULTS / "evaluation/ablation" / workload
+                    archived = ARCHIVE / "evaluation/ablation" / workload / table
+                    (source / table).parent.mkdir(parents=True)
+                    copyfile(ARCHIVE / layout.NS3_EVALUATION / workload / table, source / table)
+                    # Previous runs stored the ablation rows only in the combined table.
+                    self.assertEqual(layout.ns3_directory(run.RESULTS, workload, layout.ABLATION), source)
+                    subprocess.run(run.ablation_summary(workload), check=True)
+                    self.assertEqual(layout.ns3_directory(run.RESULTS, workload, layout.ABLATION), target)
+                    self.assertEqual((target / table).read_bytes(), archived.read_bytes())
+                    with (source / table).open() as src, (target / table).open() as dst:
+                        rows = list(csv.DictReader(dst))
+                        self.assertEqual(rows, [r for r in csv.DictReader(src) if r["bm"] in methods])
+                        self.assertEqual(Counter(r["bm"] for r in rows), {bm: 8 for bm in methods})
+
+    def test_only_backbone_workloads_plot_ablation_from_dedicated_tables(self):
+        with TemporaryDirectory() as tmp, patch.object(plot.plotter(layout.ABLATION), "render") as render, \
+                patch.object(plot.plotter(layout.THEMIS_SWEEP), "render"):
+            output = Path(tmp)
+            for workload in NS3_CASES:
+                with patch.object(plot.plotter(layout.NS3_EVALUATION / workload), "render"):
+                    plot.plot_scenarios((workload,), ARCHIVE, output)
+            self.assertEqual(render.call_args_list, [
+                call(ARCHIVE / "evaluation/ablation" / workload, output, workload)
+                for workload in BACKBONE
+            ])
+
+    def test_missing_ablation_point_preserves_previous_summary(self):
+        with TemporaryDirectory() as tmp, patch.object(run, "RESULTS", Path(tmp)):
+            table = Path("sndlib/across-load/bm-summary.csv")
+            source = run.RESULTS / layout.NS3_EVALUATION / table
+            previous = run.RESULTS / layout.ABLATION / table
+            source.parent.mkdir(parents=True)
+            previous.parent.mkdir(parents=True)
+            archived = (ARCHIVE / layout.ABLATION / table).read_bytes()
+            previous.write_bytes(archived)
+            source.write_bytes(b"".join(archived.splitlines(keepends=True)[:-1]))
+            result = subprocess.run(run.ablation_summary("sndlib"), capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("missing ablation", result.stderr)
+            self.assertEqual(previous.read_bytes(), archived)
+
     def test_shared_fpga_queues(self):
         for case in ("scenario-2", "scenario-3"):
             with self.subTest(case=case):
@@ -169,7 +223,7 @@ class LayoutTests(unittest.TestCase):
                 self.assertTrue(supplement.is_file())
                 self.assertEqual(evaluation.read_bytes(), supplement.read_bytes())
 
-    def test_process_only_dispatches_both_summary_steps_and_all_fpga_scenarios(self):
+    def test_process_only_dispatches_workload_summaries_and_all_fpga_scenarios(self):
         argv = ["run.py", "--case", "all", "--process-only", "--dry-run"]
         with patch("sys.argv", argv), patch.object(run, "execute") as execute, \
                 patch("scripts.fpga.runner.run_fpga") as run_fpga:
@@ -177,6 +231,8 @@ class LayoutTests(unittest.TestCase):
         expected = []
         for workload in NS3_CASES:
             expected.append(call(run.processing(workload, 4), True))
+            if workload in BACKBONE:
+                expected.append(call(run.ablation_summary(workload), True))
             expected.append(call(run.themis_summary(workload), True))
         self.assertEqual(execute.call_args_list, expected)
         run_fpga.assert_called_once_with(run.ROOT, tuple(FPGA), "prebuilt", True, process_only=True)

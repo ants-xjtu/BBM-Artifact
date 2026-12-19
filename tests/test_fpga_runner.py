@@ -77,7 +77,8 @@ class RunnerTests(unittest.TestCase):
             self.assertNotIn("bitstreams/", plan)
             plan = self.cli("--case", "all", "--process-only", "--bitstream", "build",
                             "-j", "2", "--dry-run")
-            self.assertEqual(plan.count("+ "), 6)
+            self.assertEqual(plan.count("+ "), 8)
+            self.assertEqual(plan.count("evaluation/ablation/summarize.py"), 2)
             self.assertIn("--workers 2", plan)
             self.assertEqual(plan.count(f"bash {self.fpga}/post-process.sh"), 15)
             self.assertIn("fpga/results/scenario-4/dt-2d/run", plan)

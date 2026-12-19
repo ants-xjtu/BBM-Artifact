@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 from scripts.cases import FPGA, NS3_CASES, add_case_argument, selected_cases
-from scripts.layout import NS3_EVALUATION, THEMIS_SWEEP
+from scripts.layout import ABLATION, NS3_EVALUATION, THEMIS_SWEEP
 
 ROOT = Path(__file__).resolve().parent
 RUN_CASES = (*NS3_CASES, *FPGA)
@@ -82,6 +82,11 @@ def processing(scene, jobs):
     return [sys.executable, TOOLS / tool, *args, "--output-dir", output]
 
 
+def ablation_summary(scene):
+    return [sys.executable, ROOT / "scripts" / ABLATION / "summarize.py",
+            RESULTS / NS3_EVALUATION / scene, "--output-dir", RESULTS / ABLATION / scene]
+
+
 def themis_summary(scene):
     return [sys.executable, ROOT / "scripts" / THEMIS_SWEEP / "summarize.py",
             RESULTS / NS3_EVALUATION / scene, "--output-dir", RESULTS / THEMIS_SWEEP / scene]
@@ -123,6 +128,8 @@ def main():
             if not args.process_only:
                 execute(simulation(scene, jobs), args.dry_run)
             execute(processing(scene, jobs), args.dry_run)
+            if scene in BACKBONE_CASES:
+                execute(ablation_summary(scene), args.dry_run)
             execute(themis_summary(scene), args.dry_run)
         if scenarios:
             from scripts.fpga.runner import run_fpga

@@ -60,8 +60,8 @@ Each experiment directory under `figures/` keeps the paper PDFs (`reference-`)
 alongside plots from archived data (`quick-start-`) and local results
 (`reproduce-`). Git tracks only the reference PDFs.
 
-The directories under `figures/`, `paper/data/`, and `results/` follow the same
-experiment layout. Each `scenario-N` stands for one of `scenario-1` through
+The directories under `figures/`, `paper/data/`, and `results/` share the following
+structure. Each `scenario-N` stands for one of `scenario-1` through
 `scenario-4`.
 
 ```text
@@ -69,6 +69,7 @@ motivation/scenario-N/
 evaluation/
   fpga/scenario-N/
   ns3/{sndlib,mawi-trace,leaf-spine-ai}/
+  ablation/
 appendix/
   crosscheck/
   themis-sweep/{sndlib,mawi-trace,leaf-spine-ai}/
@@ -77,8 +78,9 @@ appendix/
 
 `paper/data/` and `results/` use the same data layout. Archived FPGA inputs are
 split by their role so each paper section has an independent source directory.
-The full ns-3 summaries live under `evaluation/ns3/`, while the Themis-only
-copies used by Figures 26–30 live under `appendix/themis-sweep/`.
+The full ns-3 summaries live under `evaluation/ns3/`. The runner saves the
+ablation tables for Section 6.3 under `evaluation/ablation/<workload>/` and
+the Themis tables for Figures 26–30 under `appendix/themis-sweep/<workload>/`.
 
 Selecting an FPGA scenario with `--case scenario-2`, for example, draws its
 motivation, evaluation and supplementary panels. Each ns-3 workload selection
@@ -164,8 +166,16 @@ python run.py --case mawi-trace -j 4
 python plot.py --case mawi-trace --reproduce
 ```
 
-Each workload produces 216 records (27 policies × 8 loads) in the native
+Each backbone workload produces 216 records (27 policies × 8 loads) in the native
 summary at `results/evaluation/ns3/<workload>/across-load/bm-summary.csv`.
+From this summary, `run.py` extracts 32 records (4 policies × 8 loads) into
+`results/evaluation/ablation/<workload>/across-load/bm-summary.csv` without
+running extra simulations. The [ablation plotter](scripts/evaluation/ablation/plot.py)
+writes [Figure 17(a)](figures/evaluation/ablation/reference-fig17a.pdf) for MAWI
+and [Figure 17(b)](figures/evaluation/ablation/reference-fig17b.pdf) for SNDlib
+directly to `figures/evaluation/ablation/`. If an older run has no separate
+ablation table, the plotter reads the full workload summary.
+
 Keep the matching `by-load/<load_label>/voq-hit-rate-summary.csv` files. The
 [appendix script](scripts/appendix/themis-sweep/summarize.py) extracts Themis rows
 from both types of table into `results/appendix/themis-sweep/<workload>/`. The plotter
@@ -196,7 +206,8 @@ python run.py --case all --process-only -j 4
 ```
 
 For ns-3, the matching submodules and raw records in `ns3/results/` let the
-runner regenerate the workload summaries, per-load tables and Themis copies.
+runner regenerate the workload summaries, per-load tables, backbone ablation
+tables and Themis copies.
 Archived summaries in `paper/data/` cannot substitute for raw records.
 
 For FPGA, the runner reads `fpga/results/scenario-N/<method>/run/*.csv` and

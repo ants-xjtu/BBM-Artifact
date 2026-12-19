@@ -7,6 +7,7 @@ from .cases import FPGA
 MOTIVATION = Path("motivation")
 FPGA_EVALUATION = Path("evaluation/fpga")
 NS3_EVALUATION = Path("evaluation/ns3")
+ABLATION = Path("evaluation/ablation")
 CROSSCHECK = Path("appendix/crosscheck")
 THEMIS_SWEEP = Path("appendix/themis-sweep")
 FPGA_SUPPLEMENT = Path("appendix/fpga-supplement")

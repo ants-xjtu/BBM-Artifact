@@ -20,8 +20,8 @@ appendix sections.
 
 To plot one scenario after rerunning it, use a command such as
 `python plot.py --case sndlib --reproduce`. This reads `results/` and writes PDFs
-with the `reproduce-` prefix to `figures/evaluation/ns3/sndlib/` and
-`figures/appendix/themis-sweep/sndlib/`.
+with the `reproduce-` prefix to `figures/evaluation/ns3/sndlib/`,
+`figures/evaluation/ablation/` and `figures/appendix/themis-sweep/sndlib/`.
 
 ## Figure layout
 
@@ -76,6 +76,8 @@ the extracted files.
 │   │       ├── buffer-summary.csv
 │   │       ├── dram_*_throughput.csv
 │   │       └── dram_voq_len.csv       # scenarios 2 and 3
+│   ├── ablation/
+│   │   └── {mawi-trace,sndlib}/across-load/bm-summary.csv
 │   └── ns3/
 │       ├── sndlib/{across-load,by-load}/
 │       ├── mawi-trace/{across-load,by-load}/
@@ -96,12 +98,24 @@ The [FPGA converter](../scripts/common/fpga/summarize.py) reads the ZIP's origin
 in `appendix/fpga-supplement/scenario-N/bbm/` and copies `dram_voq_len.csv` into
 the evaluation directories for scenarios 2 and 3, where Figures 11 and 12 also use it.
 
+For Section 6.3, [run.py](../run.py) extracts four policies from each backbone
+summary into `evaluation/ablation/<workload>/across-load/bm-summary.csv`.
+Each table has 32 rows covering `dt`, `dt-spill`, `bbm-bandwidth-agnostic`
+and `bbm` at eight loads. The [ablation plotter](../scripts/evaluation/ablation/plot.py)
+uses these rows for Figure 17(a) on MAWI and Figure 17(b) on SNDlib. Both
+panels share the [ablation directory](../figures/evaluation/ablation/).
+
 Each workload in `appendix/themis-sweep/` contains the Themis rows from its
-evaluation tables. [run.py](../run.py) extracts these rows automatically for local
-runs. To regenerate the archived subsets from the repository root, run the
-following command.
+evaluation tables. The runner also extracts these rows automatically for local
+runs. To regenerate the archived ablation and Themis tables from the repository
+root, run the following commands.
 
 ```bash
+for workload in sndlib mawi-trace; do
+    python scripts/evaluation/ablation/summarize.py "paper/data/evaluation/ns3/$workload" \
+        --output-dir "paper/data/evaluation/ablation/$workload"
+done
+
 for workload in sndlib mawi-trace leaf-spine-ai; do
     python scripts/appendix/themis-sweep/summarize.py "paper/data/evaluation/ns3/$workload" \
         --output-dir "paper/data/appendix/themis-sweep/$workload"

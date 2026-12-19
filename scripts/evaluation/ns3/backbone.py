@@ -22,13 +22,6 @@ METHODS = {
     "occamy": "Occamy-Hybrid",
     "pushout": "LQD-Hybrid",
 }
-ABLATION = {
-    "bbm": "DT+Parallel+Proactive+Efficiency (BBM)",
-    "bbm-bandwidth-agnostic": "DT+Parallel+Proactive",
-    "dt-spill": "DT+Parallel",
-    "dt": "DT",
-}
-LOSS_METHODS = frozenset(METHODS) | frozenset(ABLATION)
 
 
 def _number(row: dict[str, str], field: str, location: str) -> float:
@@ -89,13 +82,13 @@ def read_rows(path: Path, methods, *, hit_methods=()):
     return selected
 
 
-def load_loss(data: Path) -> dict[str, list[float]]:
+def load_loss(data: Path, methods=METHODS) -> dict[str, list[float]]:
     """Load packet-loss curves from one backbone workload directory."""
     path = Path(data) / "across-load" / "bm-summary.csv"
-    rows = read_rows(path, LOSS_METHODS)
+    rows = read_rows(path, methods)
     return {
         bm: [100 * float(rows[bm, load]["drop_rate"]) for load in LOADS]
-        for bm in LOSS_METHODS
+        for bm in methods
     }
 
 
@@ -105,7 +98,16 @@ def loss_upper(losses: Iterable[dict[str, list[float]]]) -> float:
     return peak * 1.08 if peak > 0 else 1.0
 
 
-def _main(loss: dict[str, list[float]], path: Path, upper: float) -> None:
+def workload_slug(workload: str) -> str:
+    slug = {"sndlib": "sndlib", "mawi-trace": "mawi"}.get(workload)
+    if slug is None:
+        raise ValueError(f"unsupported backbone workload: {workload}")
+    return slug
+
+
+def render(loss: dict[str, list[float]], output: Path, workload: str, upper: float) -> None:
+    """Render the Figure 14 panel for one backbone workload."""
+    path = Path(output) / f"backbone-{workload_slug(workload)}-packet-loss.pdf"
     styles = myplot.comparison_line_styles(METHODS, skip_first_color=False)
     fig, ax = plt.subplots()
     try:
@@ -127,32 +129,3 @@ def _main(loss: dict[str, list[float]], path: Path, upper: float) -> None:
         myplot.savefig(fig, path, facecolor=fig.get_facecolor(), pdf_size_decimals=6)
     finally:
         plt.close(fig)
-
-
-def _ablation(loss: dict[str, list[float]], path: Path) -> None:
-    styles = myplot.comparison_line_styles(ABLATION, skip_first_color=False)
-    plot = myplot.LinePointPlot()
-    try:
-        for method, label in ABLATION.items():
-            plot.plot(LOADS, loss[method], label=label, **styles[method])
-        plot.ax.set_xticks(LOADS, [str(value) for value in LOADS])
-        plot.ax.legend()
-        plot.ax.set_xlabel(r"Load (\%)")
-        plot.ax.set_ylabel(r"Packet Loss Rate (\%)")
-        peak = max(max(loss[method]) for method in ABLATION)
-        plot.ax.set_ylim(0, max(peak * 1.25, 1.0))
-        myplot.comparison_y_ticks(plot.ax)
-        myplot.compact_line_legend(plot.ax)
-        myplot.savefig(plot.fig, path, fixed_canvas=True)
-    finally:
-        plt.close(plot.fig)
-
-
-def render(loss: dict[str, list[float]], output: Path, workload: str, upper: float) -> None:
-    """Render Figures 14 and 17 for one loaded workload."""
-    slug = {"sndlib": "sndlib", "mawi-trace": "mawi"}.get(workload)
-    if slug is None:
-        raise ValueError(f"unsupported backbone workload: {workload}")
-    output = Path(output)
-    _main(loss, output / f"backbone-{slug}-packet-loss.pdf", upper)
-    _ablation(loss, output / f"ablation-{slug}-packet-loss.pdf")
