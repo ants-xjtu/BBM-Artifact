@@ -1,5 +1,7 @@
 __pycache__/
 *.py[cod]
+# Keep the repository root free of a tests directory.
+/tests/
 /figures/**/quick-start-fig*.pdf
 /figures/**/reproduce-fig*.pdf
 /results/**
