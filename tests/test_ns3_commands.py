@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Event
 from types import SimpleNamespace
 import unittest
@@ -77,7 +78,7 @@ class NativeCommandTests(unittest.TestCase):
             for scene in ("mawi-trace", "sndlib", "leaf-spine-ai"):
                 with self.subTest(group=group, scene=scene):
                     task = workload_task(group, scene)
-                    cmd = ns3.simulation(self.root, task, 24, "input-id")
+                    cmd = ns3.simulation(self.root, task, 24)
                     flags = {arg for arg in cmd if str(arg).startswith("--")}
                     if scene == "leaf-spine-ai":
                         self.assertEqual(flags, {"--bms", "--max-parallel"})
@@ -90,12 +91,37 @@ class NativeCommandTests(unittest.TestCase):
                         expected.update(("--enable-themis-varients", "--themis-varients-bm"))
                     else:
                         expected.add("--baseline-bm")
-                    if scene == "sndlib":
-                        expected.update(("--epoch-xml", "--matrix-prepare-parallel", "--matrix-base"))
-                        self.assertEqual(cmd[cmd.index("--epoch-xml") + 1].name,
-                                         "demandMatrix_1min_20120901-0000_brain.xml")
-                        self.assertEqual(cmd[cmd.index("--matrix-base") + 1].name, "input-id")
+                    source = "--precomputed-matrix-dir" if scene == "sndlib" else "--trace-root"
+                    expected.add(source)
+                    self.assertEqual(cmd[cmd.index(source) + 1], self.root.parent / "inputs" / scene)
                     self.assertEqual(flags, expected)
+
+    def test_backbone_inputs_cover_every_load(self):
+        inputs = Path(__file__).resolve().parents[1] / "inputs"
+        traces = inputs / "mawi-trace/50G-400us-400us/prefix-ecmp-8way-timeslice-400us"
+        for load in workload_task("ns3-main", "sndlib").points:
+            with self.subTest(load=load):
+                matrix = inputs / "sndlib" / f"50G-{load}%" / "matrix.txt"
+                self.assertGreater(matrix.stat().st_size, 0)
+                files = (traces / f"{load}%").glob("trace-*.csv")
+                self.assertEqual({p.name for p in files if p.stat().st_size},
+                                 {f"trace-{port:02d}.csv" for port in range(128)})
+
+    @unittest.skipUnless(Path("ns3/run-star-sim-backbone-traffic-matrix.sh").is_file(),
+                         "Requires the pinned ns-3 scripts")
+    def test_precomputed_matrices_need_no_xml_or_conversion(self):
+        root = Path("ns3").resolve()
+        task = workload_task("ns3-main", "sndlib")
+        cmd = ns3.simulation(root, task, 1)
+        with TemporaryDirectory() as tmp:
+            cmd[cmd.index("--run-root") + 1] = Path(tmp)
+            ns3.execute(root, [*cmd, "--prepare-only", "1"], False)
+            runs = Path(tmp).joinpath(*ns3.BACKBONE_PATHS["sndlib"].parts[1:], "data/runs")
+            self.assertEqual((runs / "selected-xml-files.txt").read_text(), "")
+            selected = (runs / "selected-epochs-by-load.tsv").read_text().splitlines()[1:]
+            self.assertEqual([line.split("\t")[-1] for line in selected],
+                             [str(root.parent / "inputs/sndlib" / f"50G-{p}%/matrix.txt")
+                              for p in task.points])
 
     def test_resume_overrides_only_missing_points_or_changed_range_limits(self):
         for scene, points, overrides in (

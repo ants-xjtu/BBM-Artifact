@@ -19,7 +19,7 @@ class RunStateTests(unittest.TestCase):
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.ns3 = Path(temp.name)
+        self.ns3 = Path(temp.name) / "ns3"
         self.example = self.ns3 / "examples/hybrid-buffer"
 
     def test_signature_ignores_batch_shape_but_tracks_actual_inputs(self):
@@ -30,7 +30,7 @@ class RunStateTests(unittest.TestCase):
         self.assertEqual(first, signature("--parallel=9", "--baseline-bm", "bbm dt", "--start-load-percent", "10"))
         self.assertNotEqual(first, signature("--pkt-size", "996"))
         self.assertNotEqual(first, signature(load=30))
-        traces = self.example / state.BACKBONE / "traces/50G-400us-400us/prefix-ecmp-8way-timeslice-400us"
+        traces = self.ns3.parent / "inputs/mawi-trace/50G-400us-400us/prefix-ecmp-8way-timeslice-400us"
         write(traces / "30%/trace-00.csv", "other")
         self.assertEqual(first, signature())
         for path in (traces / "20%/trace-00.csv", self.ns3 / "run-star-sim-backbone-pcap-trace.sh",
@@ -49,20 +49,23 @@ class RunStateTests(unittest.TestCase):
             changed = signature()
         self.assertNotEqual(changed, signature())
 
-    def test_sndlib_content_cache_tracks_all_720_epochs_and_converter(self):
-        epochs = self.example / "sndlib/directed-brain-1hour-over-375day"
-        path = write(epochs / "demandMatrix_1min_20120930-2300_brain.xml", "last")
-        before = state.sndlib_matrix_id(self.ns3)
-        write(epochs / "demandMatrix_1min_20121001-0000_brain.xml", "next")
-        self.assertEqual(before, state.sndlib_matrix_id(self.ns3))
-        write(path, "updated")
-        after = state.sndlib_matrix_id(self.ns3)
-        self.assertNotEqual(before, after)
-        write(self.example / "tools/convert-sndlib-xml-to-backbone-matrix.py", "# update")
-        self.assertNotEqual(after, state.sndlib_matrix_id(self.ns3))
+    def test_sndlib_signature_tracks_only_the_selected_precomputed_matrix(self):
+        def signature():
+            return state.signature(self.ns3, "sndlib", "bbm", 20, ())
 
-    def test_shared_inputs_are_scanned_once_per_batch_and_mawi_load(self):
-        for kind, loads in (("sndlib", 1), ("leaf-spine-ai", 1), ("mawi-trace", 2)):
+        inputs = self.ns3.parent / "inputs/sndlib"
+        path = write(inputs / "50G-20%/matrix.txt", "original")
+        before = signature()
+        write(inputs / "50G-30%/matrix.txt", "other")
+        epochs = self.example / "sndlib/directed-brain-1hour-over-375day"
+        write(epochs / "demandMatrix_1min_20120901-0000_brain.xml", "unused")
+        write(self.example / "tools/convert-sndlib-xml-to-backbone-matrix.py", "# update")
+        self.assertEqual(before, signature())
+        write(path, "updated")
+        self.assertNotEqual(before, signature())
+
+    def test_shared_inputs_are_scanned_once_per_batch_and_backbone_load(self):
+        for kind, loads in (("sndlib", 2), ("leaf-spine-ai", 1), ("mawi-trace", 2)):
             with self.subTest(kind=kind), patch.object(state, "_inputs", wraps=state._inputs) as scan:
                 inputs = {}
                 for method in ("bbm", "dt"):

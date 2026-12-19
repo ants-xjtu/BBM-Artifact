@@ -107,8 +107,7 @@ class RunnerTests(unittest.TestCase):
                 tokens = self.cli("--case", "all", "--dry-run", *options).split()
                 # Main and sweep each run two backbone workloads and one AI workload.
                 # Crosscheck adds a single motivation command with only two methods.
-                for flag, count in (("--parallel", 8), ("--matrix-prepare-parallel", 2),
-                                    ("--max-parallel", 3), ("--workers", 2)):
+                for flag, count in (("--parallel", 8), ("--max-parallel", 3), ("--workers", 2)):
                     values = [tokens[i + 1] for i, token in enumerate(tokens) if token == flag]
                     self.assertEqual(values, [str(limit)] * count, flag)
 
