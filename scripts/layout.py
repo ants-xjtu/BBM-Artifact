@@ -80,13 +80,13 @@ def crosscheck_captures(data):
 
 
 def ns3_directory(data, workload, section=NS3_EVALUATION):
-    """Figures 14 and 17 share the current main table, even if older exports remain."""
+    """Prefer the requested section, with main-table fallbacks for older runs."""
+    selected = data / section / workload
     main = data / NS3_EVALUATION / workload
-    if workload in BACKBONE and section in (NS3_EVALUATION, ABLATION) and (main / "bm-summary.csv").is_file():
-        return main
-    # The paper archive and earlier runs used separate ablation and across-load tables.
-    candidates = (data / section / workload, main, data / "ns3" / workload)
-    if section == ABLATION and (candidates[0] / "bm-summary.csv").is_file():
-        return candidates[0]
+    if workload in BACKBONE and section in (NS3_EVALUATION, ABLATION):
+        for directory in (selected, main):
+            if (directory / "bm-summary.csv").is_file():
+                return directory
+    candidates = (selected, main, data / "ns3" / workload)
     summary = "ai-workload-summary.csv" if workload == "leaf-spine-ai" else "across-load/bm-summary.csv"
     return next((path for path in candidates if (path / summary).is_file()), candidates[0])

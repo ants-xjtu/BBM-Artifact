@@ -17,7 +17,7 @@ from scripts.cases import CASES, FPGA, GROUPS, NS3_CASES
 from scripts.evaluation.ns3 import themis
 from scripts.execution import ns3, state
 from scripts.execution.planner import MOTIVATION, Task, batches, build_plan, workload_task
-from scripts.layout import NS3_EVALUATION, THEMIS_SWEEP
+from scripts.layout import ABLATION, NS3_EVALUATION, THEMIS_SWEEP
 
 
 class ExecutionTests(unittest.TestCase):
@@ -287,11 +287,16 @@ class ExecutionTests(unittest.TestCase):
                 run.summarize(main, args)
                 self.assertEqual(saved, appendix.read_bytes())
                 output = run.RESULTS / NS3_EVALUATION / scene / "bm-summary.csv"
+                ablation = run.RESULTS / ABLATION / scene / "bm-summary.csv"
                 self.assertEqual(len(output.read_text().splitlines()), 57)
+                self.assertEqual(len(ablation.read_text().splitlines()), 33)
+                expected = run.ROOT / "paper/data" / ABLATION / scene / "bm-summary.csv"
+                self.assertEqual(ablation.read_bytes(), expected.read_bytes())
                 self.assertEqual(len(saved.splitlines()), 105)
-                self.assertEqual(list((run.RESULTS / "evaluation").rglob("*.csv")), [output])
+                self.assertCountEqual((run.RESULTS / "evaluation").rglob("*.csv"), [output, ablation])
                 self.assertFalse((output.parent / "by-load").exists())
                 self.assertFalse((output.parent / "across-load").exists())
                 original = output.read_bytes()
                 run.summarize(sweep, args)
                 self.assertEqual(original, output.read_bytes())
+                self.assertEqual(ablation.read_bytes(), expected.read_bytes())

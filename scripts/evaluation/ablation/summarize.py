@@ -15,7 +15,9 @@ METHODS = {
 
 
 def summarize(source: Path, output: Path) -> None:
-    path = source / "across-load/bm-summary.csv"
+    path = source / "bm-summary.csv"
+    if not path.is_file():
+        path = source / "across-load/bm-summary.csv"
     with path.open(newline="", encoding="utf-8-sig") as stream:
         reader = csv.DictReader(stream)
         columns = reader.fieldnames or []

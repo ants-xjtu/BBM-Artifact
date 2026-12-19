@@ -4,7 +4,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import csv
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 import fcntl
 from itertools import groupby
 import os
@@ -19,7 +19,7 @@ from scripts.evaluation.ns3 import ai, backbone, themis
 from scripts.execution import ns3
 from scripts.execution.planner import MOTIVATION, build_plan
 from scripts.fpga import runner
-from scripts.layout import CROSSCHECK, NS3_EVALUATION, THEMIS_SWEEP
+from scripts.layout import ABLATION, CROSSCHECK, NS3_EVALUATION, THEMIS_SWEEP
 
 ROOT = Path(__file__).resolve().parent
 RESULTS = ROOT / "results"
@@ -54,18 +54,31 @@ def execute(command, dry_run):
     ns3.execute(ROOT / "ns3", command, dry_run)
 
 
-def publish_evaluation(scene, table, dry_run):
-    """Publish only the validated workload summary. Native per-load files stay in staging."""
-    target = RESULTS / NS3_EVALUATION / scene / table.name
-    print(f"  Publish summary at {target}", flush=True)
-    if dry_run:
-        return
-    if target.parent.resolve() != RESULTS.resolve() / NS3_EVALUATION / scene:
-        raise ValueError(f"Refusing to write through a linked directory: {target.parent}")
-    if target.is_symlink() or (target.exists() and not target.is_file()):
-        raise ValueError(f"Expected a regular summary file at {target}")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    table.replace(target)
+def publish_evaluation(scene, summaries, dry_run):
+    """Keep the main and ablation tables from the same run if publication fails."""
+    outputs = []
+    for section, table in summaries.items():
+        target = RESULTS / section / scene / table.name
+        print(f"  Publish summary at {target}", flush=True)
+        if dry_run:
+            continue
+        if target.parent.resolve() != RESULTS.resolve() / section / scene:
+            raise ValueError(f"Refusing to write through a linked directory: {target.parent}")
+        if target.is_symlink() or (target.exists() and not target.is_file()):
+            raise ValueError(f"Expected a regular summary file at {target}")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        outputs.append((table, target))
+
+    with ExitStack() as rollback:
+        for table, target in outputs:
+            if target.exists():
+                backup = table.with_suffix(".previous")
+                backup.hardlink_to(target)
+                rollback.callback(backup.replace, target)
+            else:
+                rollback.callback(target.unlink, missing_ok=True)
+            table.replace(target)
+        rollback.pop_all()
 
 
 def summarize(task, args):
@@ -110,7 +123,13 @@ def summarize(task, args):
             # Never overwrite the main tables with a sweep-only policy set.
             execute(themis_summary(scene, tables), args.dry_run)
             return
-        publish_evaluation(scene, table, args.dry_run)
+        summaries = {NS3_EVALUATION: table}
+        if scene in BACKBONE:
+            ablation = stage / ABLATION / scene
+            execute([sys.executable, ROOT / "scripts" / ABLATION / "summarize.py", tables,
+                     "--output-dir", ablation], args.dry_run)
+            summaries[ABLATION] = ablation / "bm-summary.csv"
+        publish_evaluation(scene, summaries, args.dry_run)
 
 
 def arguments():

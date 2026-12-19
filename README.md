@@ -98,8 +98,10 @@ python run.py --case all --fpga-images rebuild
 After `run.py` succeeds, plot the measurements from `results/` and `fpga/results/`.
 
 The main ns-3 results use one CSV per workload under `results/evaluation/ns3/`.
-MAWI and SNDlib each have a `bm-summary.csv` shared by Figures 14 and 17.
-Figures 15 and 16 use `leaf-spine-ai/ai-workload-summary.csv`.
+Figure 14 reads `bm-summary.csv` for MAWI and SNDlib. Figures 15 and 16 use
+`leaf-spine-ai/ai-workload-summary.csv`. For Figure 17, `run.py` extracts the
+four ablation policies from the same runs and saves a separate `bm-summary.csv`
+in each of `results/evaluation/ablation/mawi-trace/` and `results/evaluation/ablation/sndlib/`.
 
 ```bash
 python plot.py --case all --reproduce
