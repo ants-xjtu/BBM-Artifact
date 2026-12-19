@@ -7,7 +7,6 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-import run
 from scripts.execution import ns3, state
 from scripts.execution.planner import Task, workload_task
 
@@ -27,15 +26,32 @@ class NativeCommandTests(unittest.TestCase):
         dispatch.assert_called_once()
         self.assertNotIn(("mawi-trace", "bbm", 40), planned)
 
-    def test_summaries_only_override_the_required_parameters(self):
-        for scene in ("leaf-spine-ai", "mawi-trace", "sndlib"):
-            cmd = run.processing(scene, 8, methods=("bbm", "dt"), source=Path("staged"))
-            flags = {arg for arg in cmd if str(arg).startswith("--")}
-            expected = {"--output-dir", "--workers"} if scene == "leaf-spine-ai" else {
-                "--output-dir", "--results-root", "--bm", "--parallel"}
-            if scene == "mawi-trace":
-                expected.update(("--segment-us", "--link-gbps", "--port-count"))
-            self.assertEqual(flags, expected)
+    def test_summaries_select_the_native_runs_and_write_to_the_requested_directory(self):
+        output = Path("/artifact/results/selected")
+        for group in ("ns3-main", "themis-sweep"):
+            for scene in ("leaf-spine-ai", "mawi-trace", "sndlib"):
+                with self.subTest(group=group, scene=scene):
+                    task = workload_task(group, scene)
+                    cmd = ns3.summary_command(self.root, task, 8, output)
+                    self.assertEqual(cmd[-2:], ["--output-dir", output])
+                    self.assertEqual(cmd[cmd.index("--bm") + 1:-2], list(task.methods))
+                    source = ns3.raw_root(self.root, scene)
+                    if scene == "leaf-spine-ai":
+                        self.assertEqual(cmd[2:5], [source, "--workers", 8])
+                        topology = cmd[cmd.index("--topology-regex") + 1]
+                        scenario = cmd[cmd.index("--scenario-regex") + 1]
+                        for size in task.points:
+                            path = ns3.raw_directory(self.root, scene, "bbm", size)
+                            self.assertRegex(path.parent.parent.name, topology)
+                            self.assertRegex(path.parent.name, scenario)
+                        self.assertNotRegex("8x16x8-400g-extra", topology)
+                        self.assertNotRegex("alltoallv-leaf-balanced64-skew08-msg512mb", scenario)
+                    else:
+                        self.assertEqual(cmd[2:6], ["--results-root", source, "--parallel", 8])
+                        self.assertIn("--summary-only", cmd)
+                        self.assertNotIn("--port-count", cmd)
+                        self.assertEqual("--segment-us" in cmd, scene == "mawi-trace")
+                        self.assertEqual("--link-gbps" in cmd, scene == "mawi-trace")
 
     @unittest.skipUnless(Path("ns3/run-leaf-spine-ai-workload-8x16x8-400g.sh").is_file(),
                          "Requires the pinned ns-3 scripts")

@@ -83,12 +83,13 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(plan.count("+ "), 9)
             self.assertEqual(plan.count("evaluation/ablation/summarize.py"), 2)
             self.assertNotIn("appendix/themis-sweep/summarize.py", plan)
-            for scene in ("mawi-trace", "sndlib"):
-                self.assertIn(f"evaluation/ns3/{scene}/bm-summary.csv", plan)
-                self.assertIn(f"evaluation/ablation/{scene}/bm-summary.csv", plan)
-                self.assertIn(f"appendix/themis-sweep/{scene}/bm-summary.csv", plan)
-            self.assertIn("evaluation/ns3/leaf-spine-ai/ai-workload-summary.csv", plan)
-            self.assertIn("appendix/themis-sweep/leaf-spine-ai/ai-workload-summary.csv", plan)
+            self.assertNotIn(".stage-", plan)
+            self.assertEqual(plan.count("--summary-only"), 4)
+            for section in ("evaluation/ns3", "appendix/themis-sweep", "evaluation/ablation"):
+                for scene in ("mawi-trace", "sndlib"):
+                    self.assertIn(f"--output-dir {run.RESULTS}/{section}/{scene}", plan)
+            for section in ("evaluation/ns3", "appendix/themis-sweep"):
+                self.assertIn(f"--output-dir {run.RESULTS}/{section}/leaf-spine-ai", plan)
             self.assertIn("--workers 2", plan)
             self.assertEqual(plan.count(f"bash {self.fpga}/post-process.sh"), 17)
             self.assertIn("fpga/results/scenario-4/dt-2d/run", plan)

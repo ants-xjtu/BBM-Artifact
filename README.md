@@ -114,10 +114,14 @@ the CSVs from saved probes without accessing the board, run
 `python run.py --case fpga --process-only` for the four scenarios or
 `python run.py --case crosscheck --platform fpga --process-only` for the comparison.
 
+The ns-3 tools read saved runs in `ns3/results/` and write their CSVs directly
+to the directories used by `plot.py`. To refresh just the main evaluation and
+ablation tables, run `python run.py --case ns3-main --process-only`.
+
 The main ns-3 results use one CSV per workload under `results/evaluation/ns3/`.
 Figure 14 reads `bm-summary.csv` for MAWI and SNDlib. Figures 15 and 16 use
-`leaf-spine-ai/ai-workload-summary.csv`. For Figure 17, `run.py` extracts the
-four ablation policies from the same runs and saves a separate `bm-summary.csv`
+`leaf-spine-ai/ai-workload-summary.csv`. For Figure 17, the ablation script
+filters the four policies from each main table and writes a separate `bm-summary.csv`
 in each of `results/evaluation/ablation/mawi-trace/` and `results/evaluation/ablation/sndlib/`.
 
 The Themis sweep stores one table per workload under `results/appendix/themis-sweep/`.

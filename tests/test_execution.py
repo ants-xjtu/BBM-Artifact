@@ -271,8 +271,9 @@ class ExecutionTests(unittest.TestCase):
                 methods = command[command.index("--bm") + 1:-2]
                 source = run.ROOT / "paper/data" / NS3_EVALUATION / scene
                 table = Path("across-load/bm-summary.csv")
-                dest = command[-1] / table
-                dest.parent.mkdir(parents=True)
+                self.assertIn("--summary-only", command)
+                dest = command[-1] / "bm-summary.csv"
+                dest.parent.mkdir(parents=True, exist_ok=True)
                 with (source / table).open() as src, dest.open("w") as out:
                     reader = csv.DictReader(src)
                     writer = csv.DictWriter(out, [*reader.fieldnames, "worst_port_sram_hit_rate"])
@@ -280,9 +281,6 @@ class ExecutionTests(unittest.TestCase):
                     for row in reader:
                         if row["bm"] in methods:
                             writer.writerow(dict(row, worst_port_sram_hit_rate="0.25"))
-                detail = command[-1] / "by-load/50G-20%/voq-hit-rate-summary.csv"
-                detail.parent.mkdir(parents=True)
-                detail.write_text("unused")
 
             with patch.object(run, "execute", native), redirect_stdout(StringIO()):
                 run.summarize(sweep, args)

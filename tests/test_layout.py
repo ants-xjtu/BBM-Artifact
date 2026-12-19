@@ -4,6 +4,7 @@ from collections import Counter
 import csv
 from pathlib import Path
 import re
+import subprocess
 from shutil import copyfile
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -184,25 +185,18 @@ class LayoutTests(unittest.TestCase):
                         (appendix / name).symlink_to(archived / name)
                     self.assertEqual(sweep._read_backbone(appendix), (loss, average, expected))
 
-    def test_ai_sweep_publishes_only_the_native_ai_summary(self):
+    def test_ai_sweep_uses_raw_inputs_without_a_staging_directory(self):
         with TemporaryDirectory() as tmp, patch.object(run, "ROOT", Path(tmp)), \
                 patch.object(run, "RESULTS", Path(tmp) / "results"):
-            scene = "leaf-spine-ai"
-            task = workload_task("themis-sweep", scene)
-            for method, point in task.grid():
-                run.ns3.raw_directory(run.ROOT / "ns3", scene, method, point).mkdir(parents=True)
-            source = ARCHIVE / layout.THEMIS_SWEEP / scene / "ai-workload-summary.csv"
-
-            def native(command, dry_run):
-                command[-1].mkdir(parents=True)
-                copyfile(source, command[-1] / source.name)
-                (command[-1] / "extra.csv").touch()
-
-            with patch.object(run, "execute", native):
+            task = workload_task("themis-sweep", "leaf-spine-ai")
+            with patch.object(run, "execute") as execute:
                 run.summarize(task, SimpleNamespace(dry_run=False, jobs=2))
-            target = run.RESULTS / layout.THEMIS_SWEEP / scene / source.name
-            self.assertEqual(list(run.RESULTS.rglob("*.csv")), [target])
-            self.assertEqual(target.read_bytes(), source.read_bytes())
+            execute.assert_called_once()
+            command, dry_run = execute.call_args.args
+            self.assertFalse(dry_run)
+            self.assertEqual(command[2], run.ROOT / "ns3/results/leaf-spine-ai-workload")
+            self.assertEqual(command[-1], run.RESULTS / layout.THEMIS_SWEEP / task.scenario)
+            self.assertFalse(run.RESULTS.exists())
 
     def test_ablation_prefers_dedicated_table_and_accepts_older_main_tables(self):
         combined = Path("across-load/bm-summary.csv")
@@ -242,50 +236,32 @@ class LayoutTests(unittest.TestCase):
                 for workload in BACKBONE
             ])
 
-    def test_missing_ablation_point_preserves_previous_summary(self):
+    def test_ablation_filters_the_main_csv_without_requiring_a_full_grid(self):
         with TemporaryDirectory() as tmp, patch.object(run, "RESULTS", Path(tmp)):
             task = workload_task("ns3-main", "sndlib")
-            previous = [run.RESULTS / section / "sndlib/bm-summary.csv"
-                        for section in (layout.NS3_EVALUATION, layout.ABLATION)]
-            for table in previous:
-                table.parent.mkdir(parents=True)
-                table.write_text("previous")
+            main = run.RESULTS / layout.NS3_EVALUATION / task.scenario
+            ablation = run.RESULTS / layout.ABLATION / task.scenario
+            real = run.execute
 
-            def incomplete(command, dry_run):
-                table = command[-1] / "across-load/bm-summary.csv"
-                table.parent.mkdir(parents=True)
-                rows = [f"{bm},{load},OK,0" for bm, load in task.grid() if (bm, load) != ("dt-spill", 20)]
-                table.write_text("bm,load_percent,status,drop_rate\n" + "\n".join(rows))
+            def native(command, dry_run):
+                if command[1].name == "summarize.py":
+                    self.assertEqual(command[2:], [main, "--output-dir", ablation])
+                    return real(command, dry_run)
+                self.assertEqual(command[-1], main)
+                main.mkdir(parents=True)
+                (main / "bm-summary.csv").write_text("bm,load_percent\ndt,20\noccamy,20\n")
 
-            with patch.object(run, "execute", incomplete), self.assertRaisesRegex(ValueError, "missing dt-spill"):
+            with patch.object(run, "execute", native):
                 run.summarize(task, SimpleNamespace(dry_run=False, jobs=2))
-            for table in previous:
-                self.assertEqual(table.read_text(), "previous")
+            self.assertEqual((ablation / "bm-summary.csv").read_text(), "bm,load_percent\ndt,20\n")
 
-    def test_ablation_replace_failure_rolls_back_main_summary(self):
-        with TemporaryDirectory() as tmp, patch.object(run, "RESULTS", Path(tmp)):
-            main = run.RESULTS / layout.NS3_EVALUATION / "sndlib/bm-summary.csv"
-            ablation = run.RESULTS / layout.ABLATION / "sndlib/bm-summary.csv"
-            staged = {}
-            for section, target in ((layout.NS3_EVALUATION, main), (layout.ABLATION, ablation)):
-                target.parent.mkdir(parents=True)
-                target.write_text("previous")
-                staged[section] = run.RESULTS / ".stage" / section / target.name
-                staged[section].parent.mkdir(parents=True)
-                staged[section].write_text("new")
-
-            replace = Path.replace
-
-            def fail_second(source, target):
-                if source == staged[layout.ABLATION]:
-                    self.assertEqual(main.read_text(), "new")
-                    raise OSError("failed to replace ablation")
-                return replace(source, target)
-
-            with patch.object(Path, "replace", fail_second), self.assertRaisesRegex(OSError, "replace ablation"):
-                run.publish_evaluation("sndlib", staged, False)
-            self.assertEqual(main.read_text(), "previous")
-            self.assertEqual(ablation.read_text(), "previous")
+    def test_failed_native_command_stops_before_ablation(self):
+        task = workload_task("ns3-main", "sndlib")
+        error = subprocess.CalledProcessError(1, "native")
+        with patch.object(run, "execute", side_effect=error) as execute, \
+                self.assertRaises(subprocess.CalledProcessError):
+            run.summarize(task, SimpleNamespace(dry_run=False, jobs=2))
+        execute.assert_called_once()
 
     def test_shared_fpga_queues(self):
         for case in ("scenario-2", "scenario-3"):
@@ -327,25 +303,15 @@ class LayoutTests(unittest.TestCase):
             call(run.ROOT, ("scenario-2",), methods=("bbm", "dt"), crosscheck=True, **shared),
         ])
 
-    def test_invalid_port_rate_preserves_previous_sweep_and_cannot_be_plotted(self):
+    def test_plot_rejects_invalid_port_rates(self):
         scene = "sndlib"
-        task = workload_task("themis-sweep", scene)
         sweep = plot.plotter(layout.THEMIS_SWEEP)
         column = "worst_port_sram_hit_rate"
-        with TemporaryDirectory() as tmp, patch.object(run, "RESULTS", Path(tmp)):
-            previous = run.RESULTS / layout.THEMIS_SWEEP / scene / "bm-summary.csv"
-            previous.parent.mkdir(parents=True)
-            previous.write_text("previous summary")
-            bad = Path(tmp) / "invalid"
-            bad.mkdir()
+        with TemporaryDirectory() as tmp:
+            bad = Path(tmp)
             archived = ARCHIVE / layout.THEMIS_SWEEP / scene
             for name in ("across-load", "by-load"):
                 (bad / name).symlink_to(archived / name)
-
-            def native(command, dry_run):
-                target = command[-1] / "across-load/bm-summary.csv"
-                target.parent.mkdir(parents=True)
-                copyfile(bad / "bm-summary.csv", target)
 
             for rate in (None, "", "nan", "-0.1", "1.1"):
                 with self.subTest(rate=rate):
@@ -359,9 +325,6 @@ class LayoutTests(unittest.TestCase):
                             if rate is not None:
                                 row[column] = rate if row["bm"] == backbone.SELECTED_THEMIS else "0.5"
                             writer.writerow(row)
-                    with patch.object(run, "execute", native), self.assertRaisesRegex(ValueError, column):
-                        run.summarize(task, SimpleNamespace(dry_run=False, jobs=2))
-                    self.assertEqual(previous.read_text(), "previous summary")
                     with self.assertRaisesRegex(ValueError, column):
                         sweep._read_backbone(bad)
 

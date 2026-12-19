@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shlex
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 from scripts.cases import BACKBONE
@@ -35,7 +36,7 @@ def raw_directory(ns3, scene, method, point):
     if scene in BACKBONE:
         prefix = "50G-" if scene == "sndlib" else ""
         return base / method / f"{prefix}{point}%"
-    return base / ai.TOPOLOGY / f"alltoallv-leaf-balanced64-skew08-msg{point}mb" / method
+    return base / ai.TOPOLOGY / ai.scenario_name(point) / method
 
 
 def simulation(ns3, task, jobs, matrix_id=None):
@@ -78,6 +79,29 @@ def simulation(ns3, task, jobs, matrix_id=None):
     if task.points[-1] != backbone.LOADS[-1]:
         cmd.extend(["--end-load-percent", task.points[-1]])
     return cmd
+
+
+def summary_command(ns3, task, jobs, output):
+    """Select the native summarizer and the runs belonging to this paper section."""
+    scene = task.scenario
+    tools = ns3 / "examples/hybrid-buffer/tools"
+    source = raw_root(ns3, scene)
+    if scene == MOTIVATION:
+        tool = "summarize_motivation.py"
+        args = [source]
+    elif scene == "leaf-spine-ai":
+        tool = "summarize_leaf_spine_ai_workload.py"
+        sizes = "|".join(map(str, task.points))
+        scenario = ai.scenario_name(f"({sizes})")
+        args = [source, "--workers", jobs, "--topology-regex", f"^{ai.TOPOLOGY}$",
+                "--scenario-regex", f"^{scenario}$", "--bm", *task.methods]
+    else:
+        tool = "process_backbone_summary_data.py"
+        args = ["--results-root", source, "--parallel", jobs, "--summary-only"]
+        if scene == "mawi-trace":
+            args.extend(["--segment-us", "400", "--link-gbps", "50"])
+        args.extend(["--bm", *task.methods])
+    return [sys.executable, tools / tool, *args, "--output-dir", output]
 
 
 def execute(ns3, command, dry_run):

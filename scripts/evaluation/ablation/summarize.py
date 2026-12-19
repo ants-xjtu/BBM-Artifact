@@ -3,7 +3,6 @@
 import argparse
 import csv
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 
 METHODS = {
@@ -18,33 +17,13 @@ def summarize(source: Path, output: Path) -> None:
     path = source / "bm-summary.csv"
     if not path.is_file():
         path = source / "across-load/bm-summary.csv"
-    with path.open(newline="", encoding="utf-8-sig") as stream:
-        reader = csv.DictReader(stream)
-        columns = reader.fieldnames or []
-        if not {"bm", "load_percent", "status", "drop_rate"} <= set(columns):
-            raise ValueError(f"{path}: missing ablation columns")
-        rows = [row for row in reader if row["bm"] in METHODS]
-
-    expected = {(bm, load) for bm in METHODS for load in range(20, 100, 10)}
-    for row in rows:
-        if None in row or None in row.values() or row["status"] != "OK":
-            raise ValueError(f"{path}: incomplete ablation record for {row['bm']}")
-        key = (row["bm"], float(row["load_percent"]))
-        if key not in expected:
-            raise ValueError(f"{path}: duplicate or unexpected ablation record {key}")
-        expected.remove(key)
-    if expected:
-        raise ValueError(f"{path}: missing ablation records {sorted(expected)}")
-
-    target = output / "bm-summary.csv"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=target.parent) as tmp:
-        staged = Path(tmp) / target.name
-        with staged.open("w", newline="", encoding="utf-8") as stream:
-            writer = csv.DictWriter(stream, columns, lineterminator="\n")
-            writer.writeheader()
-            writer.writerows(rows)
-        staged.replace(target)
+    output.mkdir(parents=True, exist_ok=True)
+    with path.open(newline="", encoding="utf-8-sig") as source_csv, \
+            (output / "bm-summary.csv").open("w", newline="", encoding="utf-8") as target:
+        reader = csv.DictReader(source_csv)
+        writer = csv.DictWriter(target, reader.fieldnames, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(row for row in reader if row["bm"] in METHODS)
 
 
 if __name__ == "__main__":

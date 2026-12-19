@@ -4,18 +4,16 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import csv
-from contextlib import ExitStack, contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext
 import fcntl
 from itertools import groupby
 import os
 from pathlib import Path
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
 from threading import Event
 
 from scripts.cases import BACKBONE, FPGA, add_case_argument, selected_cases
-from scripts.evaluation.ns3 import ai, backbone, themis
 from scripts.execution import ns3
 from scripts.execution.planner import MOTIVATION, build_plan
 from scripts.fpga import runner
@@ -26,106 +24,22 @@ RESULTS = ROOT / "results"
 DEFAULT_JOBS = 24
 
 
-def processing(scene, jobs, *, methods=(), source=None, output=None):
-    tools = ROOT / "ns3/examples/hybrid-buffer/tools"
-    source = source or ns3.raw_root(ROOT / "ns3", scene)
-    if output is None:
-        output = RESULTS / CROSSCHECK / "ns3" if scene == MOTIVATION else RESULTS / NS3_EVALUATION / scene
-    if scene in BACKBONE:
-        flags = (["--segment-us", "400", "--link-gbps", "50", "--port-count", "128"]
-                 if scene == "mawi-trace" else [])
-        tool = "process_backbone_summary_data.py"
-        args = ["--results-root", source, "--parallel", jobs, *flags]
-        if methods:
-            args.extend(["--bm", *methods])
-    elif scene == "leaf-spine-ai":
-        tool = "summarize_leaf_spine_ai_workload.py"
-        args = [source, "--workers", jobs]
-    elif scene == MOTIVATION:
-        tool = "summarize_motivation.py"
-        args = [source]
-    else:
-        raise ValueError(f"unsupported ns-3 case: {scene}")
-    return [sys.executable, tools / tool, *args, "--output-dir", output]
-
-
 def execute(command, dry_run):
     ns3.execute(ROOT / "ns3", command, dry_run)
 
 
-def publish_evaluation(scene, summaries, dry_run):
-    """Keep the main and ablation tables from the same run if publication fails."""
-    outputs = []
-    for section, table in summaries.items():
-        target = RESULTS / section / scene / table.name
-        print(f"  Publish summary at {target}", flush=True)
-        if dry_run:
-            continue
-        if target.parent.resolve() != RESULTS.resolve() / section / scene:
-            raise ValueError(f"Refusing to write through a linked directory: {target.parent}")
-        if target.is_symlink() or (target.exists() and not target.is_file()):
-            raise ValueError(f"Expected a regular summary file at {target}")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        outputs.append((table, target))
-
-    with ExitStack() as rollback:
-        for table, target in outputs:
-            if target.exists():
-                backup = table.with_suffix(".previous")
-                backup.hardlink_to(target)
-                rollback.callback(backup.replace, target)
-            else:
-                rollback.callback(target.unlink, missing_ok=True)
-            table.replace(target)
-        rollback.pop_all()
-
-
 def summarize(task, args):
-    """Stage only the selected view, including previously completed points."""
+    """Send each post-processor the directory used by its plotter."""
     scene = task.scenario
     if scene == MOTIVATION:
-        # The native tool publishes the two crosscheck tables together.
-        execute(processing(scene, args.jobs), args.dry_run)
-        return
-
-    raw = ns3.raw_root(ROOT / "ns3", scene)
-    sweep = task.group == "themis-sweep"
-    section = THEMIS_SWEEP if sweep else NS3_EVALUATION
-    if not args.dry_run:
-        RESULTS.mkdir(exist_ok=True)
-    workspace = (nullcontext(RESULTS / ".stage-<id>") if args.dry_run
-                 else TemporaryDirectory(prefix=".stage-", dir=RESULTS))
-    with workspace as tmp:
-        stage = Path(tmp)
-        source = raw
-        if scene == "leaf-spine-ai":
-            # The native AI reader has no BM filter. Exclude unrelated or partial runs.
-            source = stage / "inputs"
-            if not args.dry_run:
-                for method, point in task.grid():
-                    directory = ns3.raw_directory(ROOT / "ns3", scene, method, point)
-                    if not directory.is_dir():
-                        raise FileNotFoundError(f"Missing AI run: {directory}")
-                    link = source / directory.relative_to(raw)
-                    link.parent.mkdir(parents=True, exist_ok=True)
-                    link.symlink_to(directory, target_is_directory=True)
-        tables = stage / section / scene
-        execute(processing(scene, args.jobs, methods=task.methods, source=source, output=tables),
-                args.dry_run)
-        table = tables / ("across-load/bm-summary.csv" if scene in BACKBONE else "ai-workload-summary.csv")
-        if not args.dry_run:
-            if scene in BACKBONE:
-                hit = (themis.ORIGINAL, backbone.SELECTED_THEMIS) if sweep else ()
-                backbone.read_rows(table, task.methods, hit_methods=hit)
-            else:
-                ai.rows(table, task.methods)
-        summaries = {section: table}
-        if not sweep and scene in BACKBONE:
-            ablation = stage / ABLATION / scene
-            execute([sys.executable, ROOT / "scripts" / ABLATION / "summarize.py", tables,
-                     "--output-dir", ablation], args.dry_run)
-            summaries[ABLATION] = ablation / "bm-summary.csv"
-        publish_evaluation(scene, summaries, args.dry_run)
+        output = RESULTS / CROSSCHECK / "ns3"
+    else:
+        section = THEMIS_SWEEP if task.group == "themis-sweep" else NS3_EVALUATION
+        output = RESULTS / section / scene
+    execute(ns3.summary_command(ROOT / "ns3", task, args.jobs, output), args.dry_run)
+    if task.group == "ns3-main" and scene in BACKBONE:
+        execute([sys.executable, ROOT / "scripts" / ABLATION / "summarize.py", output,
+                 "--output-dir", RESULTS / ABLATION / scene], args.dry_run)
 
 
 def arguments():

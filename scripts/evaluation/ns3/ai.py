@@ -23,6 +23,10 @@ METHODS = (
 CCT_ONLY_METHODS = set(themis.METHODS) - {key for key, _ in METHODS}
 
 
+def scenario_name(message_size: int | str) -> str:
+    return f"alltoallv-leaf-balanced{GROUP_SIZE}-skew08-msg{message_size}mb"
+
+
 def summary(path: Path) -> list[dict[str, str]]:
     with path.open(newline="", encoding="utf-8-sig") as stream:
         reader = csv.DictReader(stream)
@@ -43,10 +47,7 @@ def summary(path: Path) -> list[dict[str, str]]:
 
 def rows(path: Path, methods) -> dict[tuple[int, str], dict[str, str]]:
     selected = {}
-    scenarios = {
-        f"alltoallv-leaf-balanced{GROUP_SIZE}-skew08-msg{size}mb": size
-        for size in MESSAGE_SIZES
-    }
+    scenarios = {scenario_name(size): size for size in MESSAGE_SIZES}
     for number, row in enumerate(summary(path), 2):
         scenario = row["scenario"]
         method = row["bm"]
