@@ -11,7 +11,7 @@ from scripts.appendix.crosscheck import data
 from scripts.appendix.crosscheck.config import CROSSCHECK_CONFIG, CROSSCHECK_METHODS
 
 
-TOOL = run.ROOT / "ns3/examples/hybrid-buffer/tools/summarize_motivation_crosscheck.py"
+TOOL = run.ROOT / "ns3/examples/hybrid-buffer/tools/summarize_motivation_02.py"
 
 
 @unittest.skipUnless(TOOL.is_file(), "requires the native ns-3 crosscheck tool")

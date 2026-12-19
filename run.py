@@ -42,7 +42,7 @@ def processing(scene, jobs, *, methods=(), source=None, output=None):
         tool = "summarize_leaf_spine_ai_workload.py"
         args = [source, "--workers", jobs]
     elif scene == MOTIVATION:
-        tool = "summarize_motivation_crosscheck.py"
+        tool = "summarize_motivation_02.py"
         args = [source]
     else:
         raise ValueError(f"unsupported ns-3 case: {scene}")

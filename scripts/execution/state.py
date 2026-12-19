@@ -236,7 +236,7 @@ def _snapshot(directory, kind):
     elif kind == "leaf-spine-ai":
         files = _ai(directory)
     elif kind == MOTIVATION:
-        reader = import_module("ns3.examples.hybrid-buffer.tools.summarize_motivation_crosscheck")
+        reader = import_module("ns3.examples.hybrid-buffer.tools.summarize_motivation_02")
         files = reader.read_run(directory).files
     else:
         raise ValueError(f"unsupported ns-3 case: {kind}")

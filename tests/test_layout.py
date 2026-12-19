@@ -302,7 +302,7 @@ class LayoutTests(unittest.TestCase):
             "process_backbone_summary_data.py", "summarize.py",
             "summarize_leaf_spine_ai_workload.py",
             "process_backbone_summary_data.py", "process_backbone_summary_data.py",
-            "summarize_leaf_spine_ai_workload.py", "summarize_motivation_crosscheck.py",
+            "summarize_leaf_spine_ai_workload.py", "summarize_motivation_02.py",
         ])
         for native, extract in ((commands[0], commands[1]), (commands[2], commands[3])):
             self.assertEqual(extract[1], run.ROOT / "scripts" / layout.ABLATION / "summarize.py")
@@ -311,7 +311,7 @@ class LayoutTests(unittest.TestCase):
             self.assertEqual(native[native.index("--bm") + 1:-2], list(themis.METHODS))
             self.assertEqual(native[-1].name, workload)
         self.assertEqual(commands[-1][1:], [
-            run.ROOT / "ns3/examples/hybrid-buffer/tools/summarize_motivation_crosscheck.py",
+            run.ROOT / "ns3/examples/hybrid-buffer/tools/summarize_motivation_02.py",
             run.ROOT / "ns3/results/star-sim-motivation/star-sim-motivation-02",
             "--output-dir", run.RESULTS / layout.CROSSCHECK / "ns3",
         ])
