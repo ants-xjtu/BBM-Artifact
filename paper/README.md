@@ -1,316 +1,148 @@
-# Paper figures and archived data
+# Experiments and paper figures
 
-The [figure index](FIGURES.md) links to the 64 reference PDFs for the
-experimental panels across 24 paper figures.
+After [setup](../README.md#quick-start), run `python plot.py --case scenario-1 --quick-start`
+from the repository root. Replace `scenario-1` with any case or [group](#experiment-groups) below.
 
-## Quick reproduction
+Click a **figure number** for its reference PDF or a **measurement name** for its
+plotting script. Generated PDFs sit beside each reference with `quick-start-`
+(archived data) or `reproduce-` (local results) in place of `reference-`.
 
-After [setting up the plotting environment](../README.md#reproduce-the-paper-figures), run this command from the repository root.
+## FPGA scenarios
+
+| `--case` | Motivation | BBM evaluation | Appendix |
+| --- | --- | --- | --- |
+| `scenario-1` | [DT vs. two queues with DRAM access](../scripts/motivation/scenario-1/plot.py)<br>[3(a)](../figures/motivation/scenario-1/reference-fig03a.pdf) · [3(b)](../figures/motivation/scenario-1/reference-fig03b.pdf) · [4(a)](../figures/motivation/scenario-1/reference-fig04a.pdf) · [4(b)](../figures/motivation/scenario-1/reference-fig04b.pdf) | [Occupancy and bandwidth](../scripts/evaluation/fpga/scenario-1/plot.py)<br>[10(a)](../figures/evaluation/fpga/scenario-1/reference-fig10a.pdf) · [10(b)](../figures/evaluation/fpga/scenario-1/reference-fig10b.pdf) | [Port utilization and queue occupancy](../scripts/appendix/fpga-supplement/scenario-1/plot.py)<br>[31(a)](../figures/appendix/fpga-supplement/scenario-1/reference-fig31a.pdf) · [32(a)](../figures/appendix/fpga-supplement/scenario-1/reference-fig32a.pdf) · [32(b)](../figures/appendix/fpga-supplement/scenario-1/reference-fig32b.pdf) |
+| `scenario-2` | [Traffic placement and drops](../scripts/motivation/scenario-2/plot.py)<br>[5(a)](../figures/motivation/scenario-2/reference-fig05a.pdf) · [5(b)](../figures/motivation/scenario-2/reference-fig05b.pdf) · [5(c)](../figures/motivation/scenario-2/reference-fig05c.pdf) · [5(d)](../figures/motivation/scenario-2/reference-fig05d.pdf) | [Per-queue occupancy and writes](../scripts/evaluation/fpga/scenario-2/plot.py)<br>[11(a)](../figures/evaluation/fpga/scenario-2/reference-fig11a.pdf) · [11(b)](../figures/evaluation/fpga/scenario-2/reference-fig11b.pdf) | [Port utilization and flow occupancy](../scripts/appendix/fpga-supplement/scenario-2/plot.py)<br>[31(b)](../figures/appendix/fpga-supplement/scenario-2/reference-fig31b.pdf) · [33(a)](../figures/appendix/fpga-supplement/scenario-2/reference-fig33a.pdf) · [33(b)](../figures/appendix/fpga-supplement/scenario-2/reference-fig33b.pdf) |
+| `scenario-3` | [Bandwidth allocation](../scripts/motivation/scenario-3/plot.py)<br>[6(a)](../figures/motivation/scenario-3/reference-fig06a.pdf) · [6(b)](../figures/motivation/scenario-3/reference-fig06b.pdf) · [6(c)](../figures/motivation/scenario-3/reference-fig06c.pdf) · [6(d)](../figures/motivation/scenario-3/reference-fig06d.pdf) | [Occupancy and per-flow writes](../scripts/evaluation/fpga/scenario-3/plot.py)<br>[12(a)](../figures/evaluation/fpga/scenario-3/reference-fig12a.pdf) · [12(b)](../figures/evaluation/fpga/scenario-3/reference-fig12b.pdf) | [Port utilization and queue occupancy](../scripts/appendix/fpga-supplement/scenario-3/plot.py)<br>[31(c)](../figures/appendix/fpga-supplement/scenario-3/reference-fig31c.pdf) · [34(a)](../figures/appendix/fpga-supplement/scenario-3/reference-fig34a.pdf) · [34(b)](../figures/appendix/fpga-supplement/scenario-3/reference-fig34b.pdf) |
+| `scenario-4` | [Passive vs. active DRAM](../scripts/motivation/scenario-4/plot.py)<br>[7(a)](../figures/motivation/scenario-4/reference-fig07a.pdf) · [7(b)](../figures/motivation/scenario-4/reference-fig07b.pdf) | [Occupancy and bandwidth](../scripts/evaluation/fpga/scenario-4/plot.py)<br>[13(a)](../figures/evaluation/fpga/scenario-4/reference-fig13a.pdf) · [13(b)](../figures/evaluation/fpga/scenario-4/reference-fig13b.pdf) | [Port utilization](../scripts/appendix/fpga-supplement/scenario-4/plot.py)<br>[31(d)](../figures/appendix/fpga-supplement/scenario-4/reference-fig31d.pdf) |
+
+Figure 31(a) uses [updated Scenario 1 captures](DATA.md#motivation-panels).
+The DT port utilization values differ slightly from the reference PDF.
+
+## ns-3 workloads
+
+| `--case` | Main evaluation | Ablation | Themis sweep |
+| --- | --- | --- | --- |
+| `mawi-trace` | [Packet loss](../scripts/evaluation/ns3/mawi-trace/plot.py)<br>[14(a)](../figures/evaluation/ns3/mawi-trace/reference-fig14a.pdf) | [Component effects](../scripts/evaluation/ablation/plot.py)<br>[17(a)](../figures/evaluation/ablation/reference-fig17a.pdf) | [Hit rate and loss](../scripts/appendix/themis-sweep/plot.py)<br>[26(b)](../figures/appendix/themis-sweep/mawi-trace/reference-fig26b.pdf) · [28(a)](../figures/appendix/themis-sweep/mawi-trace/reference-fig28a.pdf) · [28(b)](../figures/appendix/themis-sweep/mawi-trace/reference-fig28b.pdf) · [28(c)](../figures/appendix/themis-sweep/mawi-trace/reference-fig28c.pdf) · [28(d)](../figures/appendix/themis-sweep/mawi-trace/reference-fig28d.pdf) · [30(b)](../figures/appendix/themis-sweep/mawi-trace/reference-fig30b.pdf) |
+| `sndlib` | [Packet loss](../scripts/evaluation/ns3/sndlib/plot.py)<br>[14(b)](../figures/evaluation/ns3/sndlib/reference-fig14b.pdf) | [Component effects](../scripts/evaluation/ablation/plot.py)<br>[17(b)](../figures/evaluation/ablation/reference-fig17b.pdf) | [Hit rate and loss](../scripts/appendix/themis-sweep/plot.py)<br>[26(a)](../figures/appendix/themis-sweep/sndlib/reference-fig26a.pdf) · [27(a)](../figures/appendix/themis-sweep/sndlib/reference-fig27a.pdf) · [27(b)](../figures/appendix/themis-sweep/sndlib/reference-fig27b.pdf) · [27(c)](../figures/appendix/themis-sweep/sndlib/reference-fig27c.pdf) · [27(d)](../figures/appendix/themis-sweep/sndlib/reference-fig27d.pdf) · [30(a)](../figures/appendix/themis-sweep/sndlib/reference-fig30a.pdf) |
+| `leaf-spine-ai` | [AllToAllv completion time and loss](../scripts/evaluation/ns3/leaf-spine-ai/plot.py)<br>[15(a)](../figures/evaluation/ns3/leaf-spine-ai/reference-fig15a.pdf) · [15(b)](../figures/evaluation/ns3/leaf-spine-ai/reference-fig15b.pdf) · [16(a)](../figures/evaluation/ns3/leaf-spine-ai/reference-fig16a.pdf) · [16(b)](../figures/evaluation/ns3/leaf-spine-ai/reference-fig16b.pdf) | — | [Maximum completion time](../scripts/appendix/themis-sweep/plot.py)<br>[29(a)](../figures/appendix/themis-sweep/leaf-spine-ai/reference-fig29a.pdf) · [29(b)](../figures/appendix/themis-sweep/leaf-spine-ai/reference-fig29b.pdf) · [29(c)](../figures/appendix/themis-sweep/leaf-spine-ai/reference-fig29c.pdf) · [29(d)](../figures/appendix/themis-sweep/leaf-spine-ai/reference-fig29d.pdf) |
+
+A workload name selects both the main results and the sweep. To redraw only
+Figures 14(b) and 17(b), use the first command below. The second draws the
+six SNDlib appendix panels.
 
 ```bash
-python plot.py --case all --quick-start
+python plot.py --case ns3-main --workload sndlib --quick-start
+python plot.py --case themis-sweep --workload sndlib --quick-start
 ```
 
-The command reads `paper/data/` and writes 64 PDFs with the `quick-start-` prefix
-under `figures/`. It includes the 32 FPGA panels, 24 ns-3
-panels, and eight FPGA and ns-3 comparisons. Use `python plot.py --list` to see
-the [experiment groups and cases](../README.md#choose-an-experiment).
-`python plot.py --case main --quick-start` draws the 30 main-paper panels.
-Use `python plot.py --case scenario-2 --quick-start` to
-draw just the nine Scenario 2 FPGA panels across the motivation, evaluation, and
-appendix sections.
+## FPGA and ns-3 comparison
 
-To plot one scenario after rerunning it, use a command such as
-`python plot.py --case sndlib --reproduce`. This reads `results/` and writes PDFs
-with the `reproduce-` prefix to `figures/evaluation/ns3/sndlib/`,
-`figures/evaluation/ablation/` and `figures/appendix/themis-sweep/sndlib/`.
-To draw just Figures 14(b) and 17(b), use
-`python plot.py --case ns3-main --workload sndlib --reproduce`.
-For the six SNDlib appendix panels, use
-`python plot.py --case themis-sweep --workload sndlib --reproduce`.
+| `--case` | Scenario 2 with BBM | Scenario 2 with DT |
+| --- | --- | --- |
+| `crosscheck` | [Occupancy and bandwidth](../scripts/appendix/crosscheck/plot.py)<br>[24(a)](../figures/appendix/crosscheck/reference-fig24a.pdf) · [24(b)](../figures/appendix/crosscheck/reference-fig24b.pdf) · [24(c)](../figures/appendix/crosscheck/reference-fig24c.pdf) · [24(d)](../figures/appendix/crosscheck/reference-fig24d.pdf) | [Occupancy and bandwidth](../scripts/appendix/crosscheck/plot.py)<br>[25(a)](../figures/appendix/crosscheck/reference-fig25a.pdf) · [25(b)](../figures/appendix/crosscheck/reference-fig25b.pdf) · [25(c)](../figures/appendix/crosscheck/reference-fig25c.pdf) · [25(d)](../figures/appendix/crosscheck/reference-fig25d.pdf) |
 
-## Figure layout
+Use `--case crosscheck` for these plots. The `scenario-2` case covers only FPGA
+measurements. Panels (a) and (b) show SRAM and DRAM occupancy. Panels (c) and (d)
+show DRAM read and write bandwidth.
 
-Each experiment directory under `figures/` groups the paper panels with their
-generated versions. After running both commands above with local SNDlib results,
-look for Figure 14(b) in the [SNDlib directory](../figures/evaluation/ns3/sndlib/).
+## Experiment groups
 
-```text
-figures/evaluation/ns3/sndlib/
-├── reference-fig14b.pdf     # Paper original
-├── quick-start-fig14b.pdf   # Archived data
-└── reproduce-fig14b.pdf     # Local results
-```
-
-Git tracks the `reference-` PDFs and ignores both generated versions.
-
-| Reference PDFs | Paper figures | Panels generated by a full quick start |
+| `--case` | Coverage | PDFs |
 | --- | --- | ---: |
-| [Motivation](../figures/motivation/) | 3–7 | 14 |
-| [Evaluation](../figures/evaluation/) | 10–17 | 16 |
-| [Appendix](../figures/appendix/) | 24–34 | 34 |
+| `main` | Main paper, Figures 3–7 and 10–17 | 30 |
+| `fpga` | Four hardware scenarios, Figures 3–7, 10–13 and 31–34 | 32 |
+| `ns3-main` | Main simulations and ablation, Figures 14–17 | 8 |
+| `themis-sweep` | Themis hit rates and parameter sweep, Figures 26–30 | 16 |
+| `all` | All groups plus the FPGA and ns-3 comparison (Figures 24–25) | 64 |
 
-[panels.tsv](panels.tsv) records the scenario, plotting script, internal
-filename (`rendered_pdf`) and repository-relative reference path (`pdf`) for
-each panel. [plot.py](../plot.py) keeps the experiment path and replaces
-the `reference-` prefix with the selected mode.
+## Rerun experiments
 
-## Data layout
+Use the same `--case` and `--workload` options with `run.py` and `plot.py`.
+Preview any run with `--dry-run`. Keep the [Python environment](../README.md#quick-start)
+active. Submodule checkout requires SSH read access. Back up existing results
+before rerunning experiments.
 
-Two archives supply the [plotting data](data/).
-Plotting from this checkout needs neither ZIP. The data root is `paper/data/`
-for archived inputs and [`results/`](../results/) for local runs. In both trees,
-`scenario-N` ranges from `scenario-1` to `scenario-4`.
+### ns-3 simulations
 
-| Source archive | Inputs used here | SHA-256 |
-| --- | --- | --- |
-| `hybrid-buffer-figure-data.zip` | All panels outside Scenario 1 | `6b370001700318ab501f8f4abf9812cc533e247e1a7709572cd348811c6d3565` |
-| `motivation_1-paper-2026-12-18.zip` | Figures 3, 4, 10, 31(a) and 32 | `7bd39488437d746da03de359bf73297f562cf155f2936f232d102c0ddbd6292f` |
-
-The first archive lists panel sources in `panels.tsv` and `panel-sources.tsv`.
-The second records each capture in `motivation_1/sources.tsv`. Run
-`sha256sum -c SHA256SUMS` in the directory containing each manifest to verify
-the extracted files.
-
-```text
-<data-root>/
-├── motivation/
-│   └── scenario-N/<non-BBM method>/
-├── evaluation/
-│   ├── fpga/
-│   │   └── scenario-N/bbm/
-│   │       ├── buffer-summary.csv
-│   │       ├── dram_*_throughput.csv
-│   │       └── dram_voq_len.csv       # scenarios 2 and 3
-│   ├── ablation/
-│   │   └── {mawi-trace,sndlib}/bm-summary.csv
-│   └── ns3/
-│       ├── sndlib/{across-load,by-load}/
-│       ├── mawi-trace/{across-load,by-load}/
-│       └── leaf-spine-ai/ai-workload-summary.csv
-└── appendix/
-    ├── crosscheck/ns3/
-    │   ├── buffer-occupancy.csv
-    │   └── memory-throughput.csv
-    ├── themis-sweep/<workload>/
-    └── fpga-supplement/scenario-N/
-        ├── port-utilization.tsv
-        └── bbm/*_voq_len.csv          # scenarios 1–3
-```
-
-The [FPGA converter](../scripts/common/fpga/summarize.py) reads the ZIP's original
-`fpga-results/` and `analysis/` directories. It keeps non-BBM queue states
-(`voq_state.csv`) with their motivation captures. It places the BBM queue traces
-in `appendix/fpga-supplement/scenario-N/bbm/` and copies `dram_voq_len.csv` into
-the evaluation directories for scenarios 2 and 3, where Figures 11 and 12 also use it.
-
-For Section 6.3, [run.py](../run.py) extracts four policies from each backbone
-summary into `evaluation/ablation/<workload>/bm-summary.csv`.
-Each table has 32 rows covering `dt`, `dt-spill`, `bbm-bandwidth-agnostic`
-and `bbm` at eight loads. The [ablation plotter](../scripts/evaluation/ablation/plot.py)
-uses these rows for Figure 17(a) on MAWI and Figure 17(b) on SNDlib. Both
-panels share the [ablation directory](../figures/evaluation/ablation/).
-
-The archived evaluation tables combine the main and appendix policies.
-For local runs, `ns3-main` and `themis-sweep` summarize raw simulations
-independently. Each group can run first. Their shared policy,
-`themis-sbm-o8-i0p25`, contributes eight records per backbone workload and
-four AI records. The runner can reuse those 20 simulations across groups.
-
-| Workload | Archived evaluation rows | Local main rows | Local ablation subset | Themis sweep rows |
-| --- | ---: | ---: | ---: | ---: |
-| MAWI | 152 | 56 | 32 | 104 |
-| SNDlib | 152 | 56 | 32 | 104 |
-| Leaf-spine AI | 68 | 20 | — | 52 |
-
-The following commands rebuild the archived ablation and Themis tables from
-the combined archived evaluation data. For local raw records, use
-[`run.py --process-only`](../README.md#reprocess-existing-runs).
+Install Git, Bash, CMake, Make and a C++20 compiler. Configure ns-3 once,
+then run the [AI example](../README.md#rerun-experiments-optional) for a
+workload that generates its own traffic. Use `-j N` with `run.py` to limit
+parallel jobs (default 24).
 
 ```bash
-for workload in sndlib mawi-trace; do
-    python scripts/evaluation/ablation/summarize.py "paper/data/evaluation/ns3/$workload" \
-        --output-dir "paper/data/evaluation/ablation/$workload"
-done
-
-for workload in sndlib mawi-trace leaf-spine-ai; do
-    python scripts/appendix/themis-sweep/summarize.py "paper/data/evaluation/ns3/$workload" \
-        --output-dir "paper/data/appendix/themis-sweep/$workload"
-done
+git submodule update --init --recursive -- ns3
+(cd ns3 && ./ns3 configure --enable-examples -d optimized --disable-werror)
 ```
 
-## ns-3 summary fields
+Backbone workloads need external inputs under `ns3/examples/hybrid-buffer/`.
 
-**Backbone workloads.** Each archived evaluation table at `evaluation/ns3/<workload>/across-load/bm-summary.csv` contains 152 records covering the 19 plotted buffer management policies and eight loads from 20% through 90%. The [SNDlib plotter](../scripts/evaluation/ns3/sndlib/plot.py) and [MAWI plotter](../scripts/evaluation/ns3/mawi-trace/plot.py) select rows by `bm` and `load_percent` and read `drop_rate`. The [Themis plotter](../scripts/appendix/themis-sweep/plot.py) also reads `sram_hit_rate` and uses `load_label` to find the matching virtual output queue (VOQ) table at `by-load/<load_label>/voq-hit-rate-summary.csv`. Sample labels include `50G-20%` for SNDlib and `20%` for MAWI.
+- **MAWI** needs precomputed traces for `20%` through `90%` in steps of 10 percentage points under `star-sim-backbone-tests/traces/50G-400us-400us/prefix-ecmp-8way-timeslice-400us/`.
+- **SNDlib** needs 720 consecutive hourly matrices in `sndlib/directed-brain-1hour-over-375day/`, starting with `demandMatrix_1min_20120901-0000_brain.xml`.
 
-For the original Themis and its 8/0.25 variant, the plotter sums `sram_unique_dequeue_pkts` and `dram_unique_dequeue_pkts` by output port across priorities and epochs. It computes each active port's hit rate and takes the minimum for Figures 26 and 30.
-
-**Leaf-spine AI workload.** The 68 records in the archived evaluation table cover 17 policies and four message sizes (32, 64, 128, and 256 MB) for 64-host AllToAllv groups on the `8x16x8-400g` topology. The [AI plotter](../scripts/evaluation/ns3/leaf-spine-ai/plot.py) reads `avg_switch_loss_rate` and `worst_switch_loss_rate` for packet loss. For each message size, it divides `avg_jct_ns` and `max_jct_ns` by the matching BBM values for Figure 15. Figure 29 uses the original Themis maximum as the denominator. Its additional runs have `status=CCT_ONLY` because the archive supplies completion records for them. The five policies in Figure 16 require both switch loss fields. The shared [Themis sweep plotter](../scripts/appendix/themis-sweep/plot.py) reads the filtered workload table for Figure 29.
-
-**FPGA and ns-3 comparisons.** `python plot.py --case crosscheck --quick-start`
-draws Figures 24 and 25. The plotter reads the ns-3 tables from
-`appendix/crosscheck/ns3/` and uses the BBM and DT captures from
-`evaluation/fpga/scenario-2/bbm/` and `motivation/scenario-2/dt/`.
-Dedicated captures under `results/appendix/crosscheck/fpga/{bbm,dt}/` take
-precedence for [local runs](../README.md#compare-ns-3-and-fpga-measurements).
-
-The [crosscheck summarizer](../scripts/appendix/crosscheck/summarize.py)
-converts the raw `star-sim-motivation-02` simulations to the archive format.
-`buffer-occupancy.csv` records event time in microseconds and allocated bytes
-per method and memory tier. When several events share a timestamp, the last
-state wins. The reader also accepts older tables with a column per method
-and tier. `memory-throughput.csv` contains 60 consecutive 5 µs bins over
-the first 300 µs. Each read or write rate is weighted by the duration of
-its overlap with the bin. Uncovered intervals contribute zero.
-
-## FPGA captures
-
-The archive contains 15 FPGA captures across four scenarios. Non-BBM captures are under
-`paper/data/motivation/scenario-N/`, BBM captures are under
-`paper/data/evaluation/fpga/scenario-N/bbm/`, and supplementary queue and port
-inputs are under `paper/data/appendix/fpga-supplement/scenario-N/`. Each
-`buffer-summary.csv` stores the original 400 MHz sample index and SRAM and DRAM
-occupancy in 512-byte cells. For methods with drop annotations it also stores
-the cumulative number of dropped 8 KiB packets. The other CSVs are included
-where the panel needs them. They preserve the 1 µs throughput counters,
-per-queue occupancy for active ports, and the initial queue state and subsequent
-transitions. Figure 31 uses the archived percentages for backlogged intervals
-and burst windows in `port-utilization.tsv`.
-
-| Scenario | Motivation scripts (Figures 3–7) | Evaluation scripts (Figures 10–13) | Supplement scripts (Figures 31–34) | Method directories |
-| --- | --- | --- | --- | --- |
-| `scenario-1` | [scenario-1](../scripts/motivation/scenario-1/plot.py) | [scenario-1](../scripts/evaluation/fpga/scenario-1/plot.py) | [scenario-1](../scripts/appendix/fpga-supplement/scenario-1/plot.py) | `bbm`, `dt`, `dt-2d2s` |
-| `scenario-2` | [scenario-2](../scripts/motivation/scenario-2/plot.py) | [scenario-2](../scripts/evaluation/fpga/scenario-2/plot.py) | [scenario-2](../scripts/appendix/fpga-supplement/scenario-2/plot.py) | `bbm`, `dt`, `small_dram`, `large_dram` |
-| `scenario-3` | [scenario-3](../scripts/motivation/scenario-3/plot.py) | [scenario-3](../scripts/evaluation/fpga/scenario-3/plot.py) | [scenario-3](../scripts/appendix/fpga-supplement/scenario-3/plot.py) | `bbm`, `dt`, `dt-1d2s`, `dt-2d1s`, `route-admin` |
-| `scenario-4` | [scenario-4](../scripts/motivation/scenario-4/plot.py) | [scenario-4](../scripts/evaluation/fpga/scenario-4/plot.py) | [scenario-4](../scripts/appendix/fpga-supplement/scenario-4/plot.py) | `bbm`, `dt`, `dt-2d` |
-
-For local captures, `plot.py` first reads the decoded CSVs that `run.py` writes
-to `fpga/results/scenario-N/<method>/`. If no decoded tables are present,
-place or link one complete FPGA export per method at
-`results/motivation/scenario-N/<method>/`. All three sections can share those
-files. No summary conversion is needed. The following inputs cover the four
-scenarios when a directory contains decoded experiment CSVs.
-
-| Panels | Methods | CSV inputs |
-| --- | --- | --- |
-| 3a, 4a, 5, 6, 7 | All non-BBM methods | `sram_buffer_usage.csv` and `dram_buffer_usage.csv` |
-| 5, 6, 7 | Non-BBM, scenarios 2–4 | `tm_dropped_pkts.csv` with `Sample in Buffer` and cumulative decimal `total_dropped_pkt` |
-| 3a, 4a, 7 | Non-BBM, scenarios 1 and 4 | `voq_state.csv` for measured migration labels |
-| 3b, 4b | Non-BBM, scenario 1 | `dram_total_throughput.csv` and `dram_write_throughput.csv` |
-| 10a, 12a, 13a | BBM, scenarios 1, 3 and 4 | Both buffer usage files |
-| 10b, 11b, 13b | BBM, scenarios 1, 2 and 4 | `dram_read_throughput.csv` and `dram_write_throughput.csv` |
-| 11, 12b | BBM, scenarios 2 and 3 | `dram_voq_len.csv` for both scenarios, plus `dram_write_throughput.csv` for 12b |
-| 31 | All methods | `port.csv`, `voq_len.csv` and optional `port_throughput.csv` |
-| 32–34 | BBM, scenarios 1–3 | `sram_voq_len.csv` and `dram_voq_len.csv` |
-
-Figure 31 uses per-cycle `cell_tx`, `port_tx` and `voq_len_i` to select
-transmissions while queue i is nonempty. For each whole-microsecond burst
-window it averages the exported `port_i` rates in Gbps and normalizes by 102.4
-Gbps. If the rate export is absent or the window contains a partial bin, it
-counts cells in the original trace. Keep aligned samples for each method and
-equal capture lengths across methods.
-
-Figures 3b and 4b use total DRAM request bandwidth minus writes. The separate
-read counter measures returned data, which may arrive later. Figures 11b and
-12b estimate per-flow shares from queue changes and measured aggregate writes.
-For the separate crosscheck case, include both buffer usage files and both
-DRAM read and write throughput files for scenario 2 BBM and DT.
-
-Existing `buffer-summary.csv` and `port-utilization.tsv` take precedence over
-the corresponding exports. Keep summaries from other runs out of the capture
-directory. Split layouts may also place the BBM evaluation under
-`results/evaluation/fpga/scenario-N/bbm/` and the complete supplement inputs
-under `results/appendix/fpga-supplement/scenario-N/`.
-
-For these manual imports, the plotter checks `scenario-N/` first and falls back to
-`case-N/` if the new directory has no measurements. If the evaluation or
-supplement section has no captures, it also checks for a combined capture
-under `results/motivation/scenario-N/` or `results/motivation/case-N/`.
-Older paths under
-`results/fpga/motivation-<n>/`, `results/fpga/<old scenario name>/`,
-`results/fpga/motivation_<n>/`, and `results/fpga-results/motivation_<n>/`
-remain accepted. The old scenario names are `pathological`, `differentiation`,
-`granularity`, and `reactive` for scenarios 1 through 4.
-
-To regenerate all FPGA summaries, first process the original archive with its
-`fpga-results/` and `analysis/` directories. Then refresh Scenario 1 from the
-standalone package. To update only Scenario 1, run just the second command.
+With both inputs available, run the main workloads together to keep the shared
+y-axis in Figure 14. Run the sweep separately for the appendix.
 
 ```bash
-python -m scripts.common.fpga.summarize /path/to/extracted-archive paper/data
-python -m scripts.common.fpga.summarize --case scenario-1 /path/to/motivation_1 paper/data
+python run.py --case ns3-main
+python plot.py --case ns3-main --reproduce
+python run.py --case themis-sweep
+python plot.py --case themis-sweep --reproduce
 ```
 
-For Scenario 1, the standalone package pairs the original BBM run with the
-`dt` and `dt-2d2s` runs from `motivation_1_bak/`. The raw occupancy and drop
-counters start at sample zero. The decoded occupancy files omit that sample,
-so the converter uses the raw counters for both DT methods. It recomputes
-Figure 31(a) from the port and queue exports for all three methods.
+See the [backbone reproduction results](NS3-REPRODUCTION.md) for the loss rates
+and known differences in the appendix.
 
-The summarizer writes the normalized FPGA trees under
-`paper/data/motivation/`, `paper/data/evaluation/fpga/`, and
-`paper/data/appendix/fpga-supplement/`. The archive's underscore-separated
-input names remain unchanged. Shared FPGA conversion and plotting helpers now
-live under `scripts/common/fpga/`.
+### FPGA measurements
 
-The reader supports hexadecimal `sram_usage.csv` and `dram_usage.csv`, decimal
-`*_buffer_usage.csv`, and `total_dropped_pkt.csv`. Keep the required throughput
-and queue traces.
+**A live run can reprogram the board.** Connect one XCU50 device on one target
+at `localhost:3121`. Put Vivado and `tclsh` on `PATH`. For each
+[method](../scripts/fpga/variants.json), place the supplied `hb_switch.bit` and
+`hb_switch.ltx` from the same build in `bitstreams/scenario-N/<method>/prebuild/`.
+Git excludes these files.
 
-## Reproducibility notes
+```bash
+git submodule update --init --recursive -- fpga
+python run.py --case scenario-1 --dry-run
+python run.py --case scenario-1
+python plot.py --case scenario-1 --reproduce
+```
 
-Selecting `--case ns3-main`, `--case main` or `--case all` with both backbone workloads keeps the two panels of Figure 14 on a shared y-axis. The upper limit is 8% above the largest plotted loss rate across MAWI and SNDlib. Plotting one workload alone uses only its own peak.
+If your bundle includes [the runtime files](../scripts/fpga/runtime.sha256)
+in `bitstreams/runtime/`, you can skip the FPGA submodule for prebuilt images.
+To build from source, initialize the submodule and use GNU Make and Vivado
+with XCU50 support. The builder writes to `rebuild/` and skips complete pairs.
 
-For Figures 26 and 30, the archived tables mark the paper formula with `hit_rate_definition=sram_over_total`. The plotter uses `SRAM dequeues / (SRAM dequeues + DRAM dequeues)` for those rows. Local ns-3 tables without that field retain the current formula, `1 - DRAM dequeues / SRAM dequeues`.
+```bash
+python build_bitstreams.py --case scenario-1
+python run.py --case scenario-1 --fpga-images rebuild
+```
 
-Shared colors, markers, and fills are defined in [styles.py](../scripts/common/styles.py). Font and line-width settings are in [paper.mplstyle](../scripts/common/paper.mplstyle). Legend placement, panel alignment, and PDF export are handled by [plotting.py](../scripts/common/plotting.py).
+### Compare both platforms
 
-### Motivation panels
+After both setups, run the comparison for BBM and DT. The ns-3 side generates
+its own traffic. The FPGA side collects its own captures independently of
+`--case scenario-2`. Plotting requires both sides.
 
-In `hybrid_buffer.tar`, `exp/plot-all.sh` launches `exp/plot.py` through Bazel.
-That entry point passes the registry in `exp/scenarios.py` to
-`exp/plotting/runner.py`. The runner calls the base renderers in
-`exp/plotting/renderers.py`, which read FPGA counters through `lib/fpga.py`.
-It then applies the functions registered by the scenario's `config.py`.
+```bash
+python run.py --case crosscheck --platform ns3
+python run.py --case crosscheck --platform fpga
+python plot.py --case crosscheck --reproduce
+```
 
-For Figures 3–7 in this repository, [plot.py](../plot.py) calls the selected scenario's `plot.py`.
-Each scenario lists its policies and callbacks in `config.py`. The
-[FPGA renderers](../scripts/common/fpga/renderers.py) read the counters, draw
-the base curves, apply the matching callback, and save the panel. This workflow
-requires neither the tar file nor Bazel. BBM panels still use the separate
-[FPGA evaluation scripts](../scripts/evaluation/fpga/).
+The pinned simulator uses a 19-cycle HBM read-to-write delay for this
+comparison. The archive used 30 cycles, so Figures 24 and 25 can differ on reruns.
 
-| Scenario | Original scenario | Customizations |
-| --- | --- | --- |
-| 1 | `pathological` | [Migration and SRAM saturation](../scripts/motivation/scenario-1/buffer.py) and [DRAM throughput averages](../scripts/motivation/scenario-1/bandwidth.py) |
-| 2 | `differentiation` | [Drop markers](../scripts/motivation/scenario-2/buffer.py) and [three-policy comparison](../scripts/motivation/scenario-2/drop.py) |
-| 3 | `granularity` | [Drop markers for each queue allocation](../scripts/motivation/scenario-3/buffer.py) |
-| 4 | `reactive` | [Migration and drop markers](../scripts/motivation/scenario-4/buffer.py) |
+### Saved results
 
-The archived panels use the original scripts' migration labels of 35 µs in
-Figures 3(a) and 4(a), and 19 µs and 4 µs in Figures 7(a) and 7(b).
-For local captures, [migration.py](../scripts/motivation/migration.py) uses
-the transitions in `voq_state.csv`. If that file is missing, the plotter
-warns and uses the paper's annotation time.
+`run.py` reuses matching runs. Use `--force` to rerun them or `--process-only`
+to rebuild summaries from saved raw records without simulation or board access.
 
-Both Scenario 1 DT captures give 35 µs from the queue states. Over the
-first 100 µs, DT drops 58 packets and DT-2D2S drops none. The original
-plotter computes read throughput as total throughput minus write throughput
-in 5 µs bins. The read/write averages round to 328/328 Gbps in Figure 3(b)
-and 204/479 Gbps in Figure 4(b).
+```bash
+python run.py --case scenario-1 --process-only
+python plot.py --case scenario-1 --reproduce
+```
 
-The plotter uses TeX font metrics to reproduce the paper's 1.2 line spacing
-in the migration callouts in Figures 3(a), 4(a) and 7. It applies the same
-spacing to the two-line write label in Figure 4(b). Figure 4(a) places the
-callout 0.25 MB above the SRAM occupancy at the migration time.
-
-Figure 31(a) uses the same runs as Figures 3 and 4. The DT utilization over
-the first 100 µs is 91.56%, 90.88%, 90.24% and 89.60% on ports 0–3.
-The original archive used 92.16%, 90.88%, 91.52% and 91.52%. The backlogged
-percentages also change slightly for both DT methods. The BBM measurements
-are unchanged.
-
-Figure 5 uses a 280 µs window and a 4 MB occupancy limit for all three policies.
-As in the reference PDF, the peak of the large-DRAM trace in Figure 5(c)
-extends above that limit. The full trace is available in the
-[archived counters](data/motivation/scenario-2/large_dram/buffer-summary.csv).
+Local plots read ns-3 summaries from `results/` and decoded captures from
+`fpga/results/`. See the [data guide](DATA.md) for file formats, manual imports
+and [reproducibility notes](DATA.md#reproducibility-notes).

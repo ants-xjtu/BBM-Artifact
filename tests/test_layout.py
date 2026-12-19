@@ -1,8 +1,9 @@
-"""Check that the CLI, script index and local result paths agree."""
+"""Check that the CLI, paper README and local result paths agree."""
 
 from collections import Counter
 import csv
 from pathlib import Path
+import re
 from shutil import copyfile
 import subprocess
 from tempfile import TemporaryDirectory
@@ -16,15 +17,12 @@ from scripts.cases import BACKBONE, FPGA, NS3_CASES
 
 
 ARCHIVE = plot.ROOT / "paper/data"
+PAPER_GUIDE = (plot.ROOT / "paper/README.md").read_text(encoding="utf-8")
 
 
 class LayoutTests(unittest.TestCase):
     def test_panel_scripts_mirror_result_directories(self):
-        with (plot.ROOT / "paper/panels.tsv").open() as stream:
-            rows = list(csv.DictReader(stream, delimiter="\t"))
-        self.assertEqual(len(rows), 64)
-        self.assertEqual({row["scenario"] for row in rows}, set(plot.PLOT_CASES))
-        directories = {Path(row["scripts"]).parent.relative_to("scripts") for row in rows}
+        directories = {Path(path) for path in re.findall(r"\(\.\./scripts/([^)]+)/plot\.py\)", PAPER_GUIDE)}
         expected = {section / f"scenario-{n}" for section in layout.FPGA_SECTIONS for n in range(1, 5)}
         expected.update(layout.NS3_EVALUATION / name for name in NS3_CASES)
         expected.update((layout.ABLATION, layout.CROSSCHECK, layout.THEMIS_SWEEP))
@@ -34,31 +32,27 @@ class LayoutTests(unittest.TestCase):
                 self.assertTrue((plot.ROOT / "results" / directory).is_dir())
                 self.assertTrue(callable(plot.plotter(directory).render))
 
-    def test_reference_figures_follow_experiment_directories(self):
-        with (plot.ROOT / "paper/panels.tsv").open() as stream:
-            rows = list(csv.DictReader(stream, delimiter="\t"))
+    def test_paper_guide_matches_each_case_and_reference_pdf(self):
+        figures = plot.ROOT / "figures"
+        references = []
+        for scene in plot.PLOT_CASES:
+            with self.subTest(scene=scene):
+                row, = (line for line in PAPER_GUIDE.splitlines() if line.startswith(f"| `{scene}` |"))
+                links = re.findall(r"\[(\d+)\(([a-z])\)\]\(\.\./figures/([^)]+)\)", row)
+                documented = []
+                for number, panel, path in links:
+                    reference = Path(path)
+                    name = f"fig{int(number):02d}{panel}.pdf"
+                    self.assertEqual(reference.name, "reference-" + name)
+                    self.assertTrue((ARCHIVE / reference.parent).is_dir(), reference)
+                    references.append(reference)
+                    documented.append(reference.with_name("quick-start-" + name))
+                outputs = plot.panel_outputs((scene,), Path("."), "quick-start")
+                self.assertCountEqual(documented, outputs.values())
 
-        sections = Counter()
-        for row in rows:
-            directory = Path(row["scripts"]).parent.relative_to("scripts")
-            if directory == layout.THEMIS_SWEEP:
-                directory /= row["scenario"]
-            sections[directory.parts[0]] += 1
-            name = f"reference-fig{int(row['figure']):02d}{row['panel']}.pdf"
-            reference = Path("figures") / directory / name
-            self.assertEqual(Path(row["pdf"]), reference)
-            self.assertTrue((plot.ROOT / reference).is_file(), reference)
-            self.assertTrue((ARCHIVE / directory).is_dir(), directory)
-
-        references = {plot.ROOT / row["pdf"] for row in rows}
-        self.assertEqual(len(references), 64)
-        self.assertEqual(set((plot.ROOT / "figures").rglob("reference-*.pdf")), references)
-        self.assertEqual(sections, {"motivation": 14, "evaluation": 16, "appendix": 34})
-        self.assertEqual(
-            {row["scenario"]: row["pdf"] for row in rows if row["figure"] == "17"},
-            {"mawi-trace": "figures/evaluation/ablation/reference-fig17a.pdf",
-             "sndlib": "figures/evaluation/ablation/reference-fig17b.pdf"},
-        )
+        self.assertCountEqual(references, (pdf.relative_to(figures) for pdf in figures.rglob("reference-*.pdf")))
+        self.assertEqual(Counter(p.parts[0] for p in references),
+                         {"motivation": 14, "evaluation": 16, "appendix": 34})
 
     def test_archive_mirrors_section_layout(self):
         for case in plot.FPGA:
