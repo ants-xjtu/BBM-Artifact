@@ -6,7 +6,7 @@ On 18 December 2026, the MAWI and SNDlib reruns reproduced **all 112 distinct pa
 
 The run used ns-3 `619c09ba8` with Ramulator `4433a403`. Both workloads used the [128-port, 50 Gbps topology](../ns3/examples/hybrid-buffer/star-sim-backbone-tests/scenarios/topologyBackBoneStar128x50G.yaml) and its [32-channel HBM configuration](../ns3/examples/hybrid-buffer/star-sim-backbone-tests/scenarios/hbmStar32Ch.yaml). The `HBM_2Gbps` preset now derives the read-to-write interval after applying overrides. A check against the rebuilt shared library returned a 1 ns clock and `nRTW = nCL + nBL + 2 - nCWL = 7 + 2 + 2 - 7 = 4` cycles. The previous preset used 3 cycles.
 
-The [backbone commands](../README.md#run-individual-experiments) ran in fresh output directories with 27 parallel jobs per workload. Each workload completed 27 policies at eight loads from 20% through 90%. Every row passed the check that transmitted packets equal received plus dropped packets. The comparison used the [archived summaries](data/evaluation/ns3/) for numeric values and the [original PDFs](README.md#ns-3-workloads) for visual checks.
+The [backbone commands](README.md#experiment-groups) ran in fresh output directories with 27 parallel jobs per workload. Each workload completed 27 policies at eight loads from 20% through 90%. Every row passed the check that transmitted packets equal received plus dropped packets. The comparison used the [archived summaries](data/evaluation/ns3/) for numeric values and the [original PDFs](README.md#ns-3-workloads) for visual checks.
 
 ## Main evaluation
 

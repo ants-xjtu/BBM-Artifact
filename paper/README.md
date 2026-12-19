@@ -5,8 +5,8 @@ measurement name to open the plotting script. Use the first column as the
 `--case` argument to `run.py` and `plot.py`.
 
 To redraw Scenario 1 from the archive, run `python plot.py --case scenario-1 --quick-start`
-after [installing the plotting tools](../README.md#install-the-plotting-tools).
-For new measurements, follow the [full reproduction guide](../README.md#detailed-instructions).
+after [setup](../README.md#setup).
+For new measurements, follow the [full reproduction guide](../README.md#rerun-the-experiments).
 
 ## FPGA scenarios
 
@@ -46,16 +46,44 @@ show DRAM read and write bandwidth.
 
 ## Experiment groups
 
-Run `python plot.py --list` to list all selectors. For the main paper alone,
-use `python plot.py --case main --quick-start` with the archived data.
+After [setup](../README.md#rerun-the-experiments), choose a row and run its
+commands from left to right. For locally built bitstreams, add `--fpga-images rebuild`
+to the `run.py` commands that use the FPGA.
 
-| `--case` | Coverage | PDFs |
-| --- | --- | ---: |
-| `main` | Main paper, Figures 3–7 and 10–17 | 30 |
-| `fpga` | Four hardware scenarios, Figures 3–7, 10–13 and 31–34 | 32 |
-| `ns3-main` | Main simulations and ablation, Figures 14–17 | 8 |
-| `themis-sweep` | Themis hit rates and parameter sweep, Figures 26–30 | 16 |
-| `all` | All groups plus the FPGA and ns-3 comparison (Figures 24–25) | 64 |
+| Paper figures | Run and process | Plot local results | PDFs |
+| --- | --- | --- | ---: |
+| Main paper (3–7, 10–17) | `python run.py --case main` | `python plot.py --case main --reproduce` | 30 |
+| Main ns-3 workloads and ablation (14–17) | `python run.py --case ns3-main` | `python plot.py --case ns3-main --reproduce` | 8 |
+| Themis sweep (26–30) | `python run.py --case themis-sweep` | `python plot.py --case themis-sweep --reproduce` | 16 |
+| FPGA scenarios (3–7, 10–13, 31–34) | `python run.py --case fpga` | `python plot.py --case fpga --reproduce` | 32 |
+| FPGA and ns-3 comparison (24–25) | `python run.py --case crosscheck` | `python plot.py --case crosscheck --reproduce` | 8 |
+| Main paper and appendix | `python run.py --case all` | `python plot.py --case all --reproduce` | 64 |
+
+For archived data, skip the run command and replace `--reproduce` with `--quick-start`.
+For example, `python plot.py --case main --quick-start` redraws the main paper.
+Use `python plot.py --list` to list all cases.
+
+### AI workload
+
+After [building ns-3](../README.md#1-build-ns-3), run the AI workload for
+Figures 15 and 16. It generates its own traffic and needs no FPGA.
+
+```bash
+python run.py --case ns3-main --workload leaf-spine-ai
+python plot.py --case ns3-main --workload leaf-spine-ai --reproduce
+```
+
+Expect four PDFs under [figures/evaluation/ns3/leaf-spine-ai/](../figures/evaluation/ns3/leaf-spine-ai/).
+
+### Run options
+
+A fresh full run covers 374 ns-3 simulations, 142 FPGA captures for the four
+scenarios and six independent captures for the comparison.
+
+- Use `--dry-run` to preview the selected experiments.
+- Use `-j 8` to limit ns-3 to eight parallel jobs (default 24). FPGA methods run one at a time.
+- Use `--serial-platforms` to run experiment groups sequentially.
+- Repeat the command to resume. The runner reuses completed results unless you add `--force`.
 
 ## Reproduction notes
 
@@ -76,11 +104,9 @@ reproduce-fig14b.pdf    Local results
 
 ### Compare both platforms
 
-The `crosscheck` case runs ns-3 and FPGA in parallel by default. The FPGA
-queue captures BBM first and then DT. To run the platforms separately
-after [setup](../README.md#detailed-instructions), use the commands below. The
-ns-3 side generates its own traffic. The FPGA side uses independent captures
-and can reprogram the board. Plotting requires both sides.
+To run the comparison one platform at a time, use the commands below.
+The simulation generates its own traffic. The FPGA run loads the BBM and DT
+designs in turn. Plotting requires both sets of measurements.
 
 ```bash
 python run.py --case crosscheck --platform ns3
