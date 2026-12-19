@@ -45,7 +45,7 @@ def simulation(ns3, task, jobs, matrix_id=None):
     points = " ".join(map(str, task.points))
     if scene == MOTIVATION:
         return ["./run-motivation.sh", "--programs", MOTIVATION, "--bms", methods,
-                "--max-parallel", min(jobs, len(task.methods))]
+                "--max-parallel", jobs]
     if scene == "leaf-spine-ai":
         return [f"./run-leaf-spine-ai-workload-{ai.TOPOLOGY}.sh", "--workloads", "alltoallv",
                 "--group-mode", "leaf-balanced64", "--message-size-mb", points,
@@ -66,7 +66,7 @@ def simulation(ns3, task, jobs, matrix_id=None):
         return ["./run-star-sim-backbone-traffic-matrix.sh", "--run-root", base,
                 "--kind", "brain", "--epoch-xml", matrix, "--aggregate-epochs",
                 "--aggregate-epoch-count", "720", "--epoch-sample-count", "1",
-                "--epoch-duration-us", "400", "--matrix-prepare-parallel", min(jobs, 2),
+                "--epoch-duration-us", "400", "--matrix-prepare-parallel", jobs,
                 "--matrix-mode", "group_weighted",
                 "--group-hash-mode", "direct", "--port-rate-gbps", "50", "--loads", points, *common]
     return ["./run-star-sim-backbone-pcap-trace.sh", "--run-root", base,
@@ -157,8 +157,7 @@ def simulate(ns3, task, args, planned):
             continue
         pending.add((method, point))
     required = len(task.methods) * len(task.points)
-    print(f"  required={required} reused={required - len(pending)} pending={len(pending)} "
-          f"max_parallel={min(args.jobs, len(pending))}", flush=True)
+    print(f"  required={required} reused={required - len(pending)} pending={len(pending)}", flush=True)
     matrix = None
     if pending and scene == "sndlib":
         matrix = "<input-id>" if args.dry_run else state.sndlib_matrix_id(ns3)

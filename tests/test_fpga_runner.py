@@ -96,6 +96,17 @@ class RunnerTests(unittest.TestCase):
             execute.assert_not_called()
         self.assertEqual(list(self.root.iterdir()), [])
 
+    def test_ns3_job_limit_is_forwarded_unchanged(self):
+        for options, limit in [((), 24), (("-j", "8"), 8), (("--jobs", "1"), 1)]:
+            with self.subTest(options=options):
+                tokens = self.cli("--case", "all", "--dry-run", *options).split()
+                # Main and sweep each run two backbone workloads and one AI workload.
+                # Crosscheck adds a single motivation command with only two methods.
+                for flag, count in (("--parallel", 8), ("--matrix-prepare-parallel", 2),
+                                    ("--max-parallel", 3), ("--workers", 2)):
+                    values = [tokens[i + 1] for i, token in enumerate(tokens) if token == flag]
+                    self.assertEqual(values, [str(limit)] * count, flag)
+
     def test_invalid_selections(self):
         for args in (("--case", "scenario-1", "--method", "unknown"),
                      ("--case", "all", "-j", "0"),

@@ -21,6 +21,7 @@ from scripts.layout import ABLATION, CROSSCHECK, NS3_EVALUATION, THEMIS_SWEEP
 
 ROOT = Path(__file__).resolve().parent
 RESULTS = ROOT / "results"
+DEFAULT_JOBS = 24
 
 
 def processing(scene, jobs, *, methods=(), source=None, output=None):
@@ -134,7 +135,8 @@ def arguments():
                       help="Reprocess saved records without simulation, compilation or board access.")
     mode.add_argument("--force", action="store_true", help="Rerun completed points once per plan.")
     parser.add_argument("--dry-run", action="store_true", help="Preview the plan without running it.")
-    parser.add_argument("-j", "--jobs", type=int, help="Parallel ns-3 jobs per stage (default: 4).")
+    parser.add_argument("-j", "--jobs", type=int,
+                        help=f"Concurrency limit passed to each ns-3 script (default: {DEFAULT_JOBS}).")
     args = parser.parse_args()
     scenes = selected_cases(parser, args)
     if args.platform and args.case != "crosscheck":
@@ -147,8 +149,9 @@ def arguments():
         parser.error("--jobs applies only to ns-3")
     if args.bitstream and "fpga" not in platforms:
         parser.error("--bitstream requires an FPGA task")
-    args.jobs = 4 if args.jobs is None else args.jobs
-    if args.jobs < 1:
+    if args.jobs is None:
+        args.jobs = DEFAULT_JOBS
+    elif args.jobs < 1:
         parser.error("--jobs must be positive")
     if "ns3" in platforms and not args.dry_run and not (ROOT / "ns3/examples/hybrid-buffer/tools").is_dir():
         parser.error("Initialize the simulator with git submodule update --init --recursive -- ns3")

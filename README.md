@@ -110,8 +110,14 @@ Using a workload name directly as the case selects both groups for it.
 
 **A live run that includes FPGA measurements can reprogram the board.**
 Preview the complete plan with `python run.py --case all --dry-run`. Run
-one `run.py` command at a time per checkout. Use `-j` to set concurrent
-ns-3 jobs (default four). FPGA methods run serially.
+one `run.py` command at a time per checkout. The runner waits for each
+script to finish before starting the next. FPGA methods run serially.
+
+Use `-j N` or `--jobs N` to set the ns-3 concurrency limit (default 24).
+`run.py` passes this limit to the native simulation, matrix preparation
+and summary scripts. Each script schedules its own work. For example,
+`python run.py --case ns3-main -j 8` runs the three workloads in sequence
+with up to eight simulations at a time within each workload.
 
 `all` runs the main ns-3 experiments, FPGA scenarios, Themis sweep and
 crosscheck in that order. Starting from an empty results tree needs **374
@@ -157,7 +163,7 @@ Check that `ns3` and `ns3/third-party/ramulator` appear at their recorded revisi
 To generate new data and plot it, run the AI workload. It generates AllToAllv traffic for groups of 64 hosts on the `8x16x8-400g` topology with skew 0.8 and message sizes of 32, 64, 128, and 256 MB.
 
 ```bash
-python run.py --case ns3-main --workload leaf-spine-ai -j 4
+python run.py --case ns3-main --workload leaf-spine-ai
 python plot.py --case ns3-main --workload leaf-spine-ai --reproduce
 ```
 
@@ -172,7 +178,7 @@ For Figure 29, run the sweep independently. Its 52 records (13 policies ×
 Use `--case leaf-spine-ai` to select all eight AI panels together.
 
 ```bash
-python run.py --case themis-sweep --workload leaf-spine-ai -j 4
+python run.py --case themis-sweep --workload leaf-spine-ai
 python plot.py --case themis-sweep --workload leaf-spine-ai --reproduce
 ```
 
@@ -184,9 +190,9 @@ Supply the external traffic inputs under `ns3/examples/hybrid-buffer/`. The repo
 - **MAWI** reads precomputed traces from `star-sim-backbone-tests/traces/50G-400us-400us/prefix-ecmp-8way-timeslice-400us/`. Supply directories named `20%` through `90%` in steps of 10 percentage points. The runner skips packet capture conversion.
 
 ```bash
-python run.py --case ns3-main --workload sndlib -j 4
+python run.py --case ns3-main --workload sndlib
 python plot.py --case ns3-main --workload sndlib --reproduce
-python run.py --case ns3-main --workload mawi-trace -j 4
+python run.py --case ns3-main --workload mawi-trace
 python plot.py --case ns3-main --workload mawi-trace --reproduce
 ```
 
@@ -211,9 +217,9 @@ separately. Plotting both backbone workloads together keeps the Figure 14
 y-axis shared between MAWI and SNDlib.
 
 ```bash
-python run.py --case ns3-main -j 4
+python run.py --case ns3-main
 python plot.py --case ns3-main --reproduce
-python run.py --case themis-sweep -j 4
+python run.py --case themis-sweep
 python plot.py --case themis-sweep --reproduce
 ```
 
@@ -250,10 +256,10 @@ builds and board access. It takes precedence over `--bitstream`, even when set
 to `build`. Processing `all` requires saved runs for both platforms.
 
 ```bash
-python run.py --case sndlib --process-only -j 4
+python run.py --case sndlib --process-only
 python run.py --case scenario-1 --process-only
 python run.py --case crosscheck --platform ns3 --process-only
-python run.py --case all --process-only -j 4
+python run.py --case all --process-only
 ```
 
 For ns-3, the matching submodules and raw records in `ns3/results/` let the
