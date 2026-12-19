@@ -1,11 +1,12 @@
 # Experiments and paper figures
 
-After [setup](../README.md#quick-start), run `python plot.py --case scenario-1 --quick-start`
-from the repository root. Replace `scenario-1` with any case or [group](#experiment-groups) below.
+Find your figure below. Click the number to open the reference PDF or the
+measurement name to open the plotting script. Use the first column as the
+`--case` argument to `run.py` and `plot.py`.
 
-Click a **figure number** for its reference PDF or a **measurement name** for its
-plotting script. Generated PDFs sit beside each reference with `quick-start-`
-(archived data) or `reproduce-` (local results) in place of `reference-`.
+To redraw Scenario 1 from the archive, run `python plot.py --case scenario-1 --quick-start`
+after [installing the plotting tools](../README.md#install-the-plotting-tools).
+For new measurements, follow the [full reproduction guide](../README.md#detailed-instructions).
 
 ## FPGA scenarios
 
@@ -15,9 +16,6 @@ plotting script. Generated PDFs sit beside each reference with `quick-start-`
 | `scenario-2` | [Traffic placement and drops](../scripts/motivation/scenario-2/plot.py)<br>[5(a)](../figures/motivation/scenario-2/reference-fig05a.pdf) · [5(b)](../figures/motivation/scenario-2/reference-fig05b.pdf) · [5(c)](../figures/motivation/scenario-2/reference-fig05c.pdf) · [5(d)](../figures/motivation/scenario-2/reference-fig05d.pdf) | [Per-queue occupancy and writes](../scripts/evaluation/fpga/scenario-2/plot.py)<br>[11(a)](../figures/evaluation/fpga/scenario-2/reference-fig11a.pdf) · [11(b)](../figures/evaluation/fpga/scenario-2/reference-fig11b.pdf) | [Port utilization and flow occupancy](../scripts/appendix/fpga-supplement/scenario-2/plot.py)<br>[31(b)](../figures/appendix/fpga-supplement/scenario-2/reference-fig31b.pdf) · [33(a)](../figures/appendix/fpga-supplement/scenario-2/reference-fig33a.pdf) · [33(b)](../figures/appendix/fpga-supplement/scenario-2/reference-fig33b.pdf) |
 | `scenario-3` | [Bandwidth allocation](../scripts/motivation/scenario-3/plot.py)<br>[6(a)](../figures/motivation/scenario-3/reference-fig06a.pdf) · [6(b)](../figures/motivation/scenario-3/reference-fig06b.pdf) · [6(c)](../figures/motivation/scenario-3/reference-fig06c.pdf) · [6(d)](../figures/motivation/scenario-3/reference-fig06d.pdf) | [Occupancy and per-flow writes](../scripts/evaluation/fpga/scenario-3/plot.py)<br>[12(a)](../figures/evaluation/fpga/scenario-3/reference-fig12a.pdf) · [12(b)](../figures/evaluation/fpga/scenario-3/reference-fig12b.pdf) | [Port utilization and queue occupancy](../scripts/appendix/fpga-supplement/scenario-3/plot.py)<br>[31(c)](../figures/appendix/fpga-supplement/scenario-3/reference-fig31c.pdf) · [34(a)](../figures/appendix/fpga-supplement/scenario-3/reference-fig34a.pdf) · [34(b)](../figures/appendix/fpga-supplement/scenario-3/reference-fig34b.pdf) |
 | `scenario-4` | [Passive vs. active DRAM](../scripts/motivation/scenario-4/plot.py)<br>[7(a)](../figures/motivation/scenario-4/reference-fig07a.pdf) · [7(b)](../figures/motivation/scenario-4/reference-fig07b.pdf) | [Occupancy and bandwidth](../scripts/evaluation/fpga/scenario-4/plot.py)<br>[13(a)](../figures/evaluation/fpga/scenario-4/reference-fig13a.pdf) · [13(b)](../figures/evaluation/fpga/scenario-4/reference-fig13b.pdf) | [Port utilization](../scripts/appendix/fpga-supplement/scenario-4/plot.py)<br>[31(d)](../figures/appendix/fpga-supplement/scenario-4/reference-fig31d.pdf) |
-
-Figure 31(a) uses [updated Scenario 1 captures](DATA.md#motivation-panels).
-The DT port utilization values differ slightly from the reference PDF.
 
 ## ns-3 workloads
 
@@ -48,6 +46,9 @@ show DRAM read and write bandwidth.
 
 ## Experiment groups
 
+Run `python plot.py --list` to list all selectors. For the main paper alone,
+use `python plot.py --case main --quick-start` with the archived data.
+
 | `--case` | Coverage | PDFs |
 | --- | --- | ---: |
 | `main` | Main paper, Figures 3–7 and 10–17 | 30 |
@@ -56,73 +57,29 @@ show DRAM read and write bandwidth.
 | `themis-sweep` | Themis hit rates and parameter sweep, Figures 26–30 | 16 |
 | `all` | All groups plus the FPGA and ns-3 comparison (Figures 24–25) | 64 |
 
-## Rerun experiments
+## Reproduction notes
 
-Use the same `--case` and `--workload` options with `run.py` and `plot.py`.
-Preview any run with `--dry-run`. Keep the [Python environment](../README.md#quick-start)
-active. Submodule checkout requires SSH read access. Back up existing results
-before rerunning experiments.
+Generated PDFs appear next to each reference. For Figure 14(b), the
+[SNDlib directory](../figures/evaluation/ns3/sndlib/) contains the following
+files after both plotting modes have run.
 
-### ns-3 simulations
-
-Install Git, Bash, CMake, Make and a C++20 compiler. Configure ns-3 once,
-then run the [AI example](../README.md#rerun-experiments-optional) for a
-workload that generates its own traffic. Use `-j N` with `run.py` to limit
-parallel jobs (default 24).
-
-```bash
-git submodule update --init --recursive -- ns3
-(cd ns3 && ./ns3 configure --enable-examples -d optimized --disable-werror)
+```text
+reference-fig14b.pdf    Paper original
+quick-start-fig14b.pdf  Archived data
+reproduce-fig14b.pdf    Local results
 ```
 
-Backbone workloads need external inputs under `ns3/examples/hybrid-buffer/`.
-
-- **MAWI** needs precomputed traces for `20%` through `90%` in steps of 10 percentage points under `star-sim-backbone-tests/traces/50G-400us-400us/prefix-ecmp-8way-timeslice-400us/`.
-- **SNDlib** needs 720 consecutive hourly matrices in `sndlib/directed-brain-1hour-over-375day/`, starting with `demandMatrix_1min_20120901-0000_brain.xml`.
-
-With both inputs available, run the main workloads together to keep the shared
-y-axis in Figure 14. Run the sweep separately for the appendix.
-
-```bash
-python run.py --case ns3-main
-python plot.py --case ns3-main --reproduce
-python run.py --case themis-sweep
-python plot.py --case themis-sweep --reproduce
-```
-
-See the [backbone reproduction results](NS3-REPRODUCTION.md) for the loss rates
-and known differences in the appendix.
-
-### FPGA measurements
-
-**A live run can reprogram the board.** Connect one XCU50 device on one target
-at `localhost:3121`. Put Vivado and `tclsh` on `PATH`. For each
-[method](../scripts/fpga/variants.json), place the supplied `hb_switch.bit` and
-`hb_switch.ltx` from the same build in `bitstreams/scenario-N/<method>/prebuild/`.
-Git excludes these files.
-
-```bash
-git submodule update --init --recursive -- fpga
-python run.py --case scenario-1 --dry-run
-python run.py --case scenario-1
-python plot.py --case scenario-1 --reproduce
-```
-
-If your bundle includes [the runtime files](../scripts/fpga/runtime.sha256)
-in `bitstreams/runtime/`, you can skip the FPGA submodule for prebuilt images.
-To build from source, initialize the submodule and use GNU Make and Vivado
-with XCU50 support. The builder writes to `rebuild/` and skips complete pairs.
-
-```bash
-python build_bitstreams.py --case scenario-1
-python run.py --case scenario-1 --fpga-images rebuild
-```
+- **Figure 14.** Plot both workloads together with `--case ns3-main` or `--case all` to match the shared y-axis in the paper.
+- **Figures 24 and 25.** The pinned simulator uses a 19-cycle HBM read-to-write delay for this comparison. The archive used 30 cycles, so occupancy and bandwidth can differ.
+- **Figures 26–28 and 30.** See the [ns-3 reproduction results](NS3-REPRODUCTION.md) for differences in hit-rate definitions and Themis timing.
+- **Figure 31(a).** The [updated Scenario 1 captures](DATA.md#motivation-panels) give slightly different DT port utilization values.
 
 ### Compare both platforms
 
-After both setups, run the comparison for BBM and DT. The ns-3 side generates
-its own traffic. The FPGA side collects its own captures independently of
-`--case scenario-2`. Plotting requires both sides.
+The `crosscheck` case runs both sides of the comparison. To run them separately
+after [setup](../README.md#detailed-instructions), use the commands below. The
+ns-3 side generates its own traffic. The FPGA side uses independent captures
+and can reprogram the board. Plotting requires both sides.
 
 ```bash
 python run.py --case crosscheck --platform ns3
@@ -130,19 +87,13 @@ python run.py --case crosscheck --platform fpga
 python plot.py --case crosscheck --reproduce
 ```
 
-The pinned simulator uses a 19-cycle HBM read-to-write delay for this
-comparison. The archive used 30 cycles, so Figures 24 and 25 can differ on reruns.
-
 ### Saved results
 
-`run.py` reuses matching runs. Use `--force` to rerun them or `--process-only`
-to rebuild summaries from saved raw records without simulation or board access.
+To reprocess a complete set of raw records in `ns3/results/` and `fpga/results/`
+without running simulations or accessing the board, use the following commands.
+See the [data guide](DATA.md) for file formats and manual imports.
 
 ```bash
-python run.py --case scenario-1 --process-only
-python plot.py --case scenario-1 --reproduce
+python run.py --case all --process-only &&
+python plot.py --case all --reproduce
 ```
-
-Local plots read ns-3 summaries from `results/` and decoded captures from
-`fpga/results/`. See the [data guide](DATA.md) for file formats, manual imports
-and [reproducibility notes](DATA.md#reproducibility-notes).
