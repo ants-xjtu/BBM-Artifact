@@ -1,0 +1,320 @@
+{
+    "ltx_root": {
+        "version": 4,
+        "minor": 0,
+        "ltx_data": [
+            {
+                "name": "EDA_PROBESET",
+                "active": true,
+                "debug_cores": [
+                    {
+                        "type": "XSDB_V3",
+                        "name": "dbg_hub",
+                        "spec": "labtools_xsdbm_v3",
+                        "clk_input_freq_hz": "100000000"
+                    },
+                    {
+                        "type": "ILA_V3",
+                        "name": "ila_congest_i",
+                        "spec": "labtools_ila_v6",
+                        "ipName": "ila",
+                        "core_location": {
+                            "user_chain": 1,
+                            "slave_index": 0,
+                            "bscan_switch_index": 0
+                        },
+                        "uuid": "075A440A90F95578B14CECADFFA8F1DA",
+                        "pins": [
+                            {
+                                "name": "probe0",
+                                "id": 0,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 0,
+                                "nets": [
+                                    {
+                                        "name": "start_traffic",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe1",
+                                "id": 1,
+                                "type": "DATA_TRIGGER",
+                                "direction": "IN",
+                                "isVector": true,
+                                "leftIndex": 0,
+                                "rightIndex": 31,
+                                "portIndex": 1,
+                                "nets": [
+                                    {
+                                        "name": "out_reg",
+                                        "isBus": true,
+                                        "subnets": [
+                                            {
+                                                "name": "out_reg[31]"
+                                            },
+                                            {
+                                                "name": "out_reg[30]"
+                                            },
+                                            {
+                                                "name": "out_reg[29]"
+                                            },
+                                            {
+                                                "name": "out_reg[28]"
+                                            },
+                                            {
+                                                "name": "out_reg[27]"
+                                            },
+                                            {
+                                                "name": "out_reg[26]"
+                                            },
+                                            {
+                                                "name": "out_reg[25]"
+                                            },
+                                            {
+                                                "name": "out_reg[24]"
+                                            },
+                                            {
+                                                "name": "out_reg[23]"
+                                            },
+                                            {
+                                                "name": "out_reg[22]"
+                                            },
+                                            {
+                                                "name": "out_reg[21]"
+                                            },
+                                            {
+                                                "name": "out_reg[20]"
+                                            },
+                                            {
+                                                "name": "out_reg[19]"
+                                            },
+                                            {
+                                                "name": "out_reg[18]"
+                                            },
+                                            {
+                                                "name": "out_reg[17]"
+                                            },
+                                            {
+                                                "name": "out_reg[16]"
+                                            },
+                                            {
+                                                "name": "out_reg[15]"
+                                            },
+                                            {
+                                                "name": "out_reg[14]"
+                                            },
+                                            {
+                                                "name": "out_reg[13]"
+                                            },
+                                            {
+                                                "name": "out_reg[12]"
+                                            },
+                                            {
+                                                "name": "out_reg[11]"
+                                            },
+                                            {
+                                                "name": "out_reg[10]"
+                                            },
+                                            {
+                                                "name": "out_reg[9]"
+                                            },
+                                            {
+                                                "name": "out_reg[8]"
+                                            },
+                                            {
+                                                "name": "out_reg[7]"
+                                            },
+                                            {
+                                                "name": "out_reg[6]"
+                                            },
+                                            {
+                                                "name": "out_reg[5]"
+                                            },
+                                            {
+                                                "name": "out_reg[4]"
+                                            },
+                                            {
+                                                "name": "out_reg[3]"
+                                            },
+                                            {
+                                                "name": "out_reg[2]"
+                                            },
+                                            {
+                                                "name": "out_reg[1]"
+                                            },
+                                            {
+                                                "name": "out_reg[0]"
+                                            }
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "type": "XSDBS_V2",
+                        "name": "switch_top_hybrid_i/hbm_manager_i/hbm_i",
+                        "spec": "labtools_xsdbslavelib_v2",
+                        "ipName": "hbm",
+                        "core_location": {
+                            "user_chain": 1,
+                            "slave_index": 1,
+                            "bscan_switch_index": 0
+                        },
+                        "uuid": "EF3A48CC503B545DA98141550337DC42"
+                    },
+                    {
+                        "type": "VIO_V2",
+                        "name": "vio_i",
+                        "spec": "labtools_vio_v3",
+                        "ipName": "vio",
+                        "core_location": {
+                            "user_chain": 1,
+                            "slave_index": 2,
+                            "bscan_switch_index": 0
+                        },
+                        "uuid": "8FCF4077A0CD5C90ACB3ACCA0284B370",
+                        "pins": [
+                            {
+                                "name": "probe_out0",
+                                "id": 2,
+                                "type": "DATA",
+                                "direction": "OUT",
+                                "isVector": false,
+                                "leftIndex": 0,
+                                "rightIndex": 0,
+                                "portIndex": 0,
+                                "nets": [
+                                    {
+                                        "name": "user_rst_n",
+                                        "isBus": false
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "probe_out1",
+                                "id": 3,
+                                "type": "DATA",
+                                "direction": "OUT",
+                                "isVector": true,
+                                "leftIndex": 0,
+                                "rightIndex": 31,
+                                "portIndex": 1,
+                                "nets": [
+                                    {
+                                        "name": "index",
+                                        "isBus": true,
+                                        "subnets": [
+                                            {
+                                                "name": "index[31]"
+                                            },
+                                            {
+                                                "name": "index[30]"
+                                            },
+                                            {
+                                                "name": "index[29]"
+                                            },
+                                            {
+                                                "name": "index[28]"
+                                            },
+                                            {
+                                                "name": "index[27]"
+                                            },
+                                            {
+                                                "name": "index[26]"
+                                            },
+                                            {
+                                                "name": "index[25]"
+                                            },
+                                            {
+                                                "name": "index[24]"
+                                            },
+                                            {
+                                                "name": "index[23]"
+                                            },
+                                            {
+                                                "name": "index[22]"
+                                            },
+                                            {
+                                                "name": "index[21]"
+                                            },
+                                            {
+                                                "name": "index[20]"
+                                            },
+                                            {
+                                                "name": "index[19]"
+                                            },
+                                            {
+                                                "name": "index[18]"
+                                            },
+                                            {
+                                                "name": "index[17]"
+                                            },
+                                            {
+                                                "name": "index[16]"
+                                            },
+                                            {
+                                                "name": "index[15]"
+                                            },
+                                            {
+                                                "name": "index[14]"
+                                            },
+                                            {
+                                                "name": "index[13]"
+                                            },
+                                            {
+                                                "name": "index[12]"
+                                            },
+                                            {
+                                                "name": "index[11]"
+                                            },
+                                            {
+                                                "name": "index[10]"
+                                            },
+                                            {
+                                                "name": "index[9]"
+                                            },
+                                            {
+                                                "name": "index[8]"
+                                            },
+                                            {
+                                                "name": "index[7]"
+                                            },
+                                            {
+                                                "name": "index[6]"
+                                            },
+                                            {
+                                                "name": "index[5]"
+                                            },
+                                            {
+                                                "name": "index[4]"
+                                            },
+                                            {
+                                                "name": "index[3]"
+                                            },
+                                            {
+                                                "name": "index[2]"
+                                            },
+                                            {
+                                                "name": "index[1]"
+                                            },
+                                            {
+                                                "name": "index[0]"
+                                            }
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    }
+}
