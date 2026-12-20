@@ -93,12 +93,23 @@ pair in `bitstreams/scenario-N/<method>/prebuild/` for all [15 designs](scripts/
 python run.py --case all
 ```
 
-**If you cloned the repository without bitstreams**, build them locally, then run the experiments.
+**To build the pinned FPGA sources locally**, initialize the FPGA submodule and run the following commands.
 
 ```bash
 python build_bitstreams.py &&
 python run.py --case all --fpga-images rebuild
 ```
+
+The published `prebuild` images use the original probe indices. Fresh builds from
+[the pinned revisions](scripts/fpga/variants.json) use the 38-probe V3 design with
+a two-stage multiplexer. The builder skips complete pairs already in `rebuild/`.
+Move any older pair aside before rebuilding that method.
+
+The runner requests statistics by name. The FPGA scripts use the VIO instance
+name in the matching `hb_switch.ltx` to select the V3, 22-probe V2 or original
+layout. Run `bash run.sh --image-dir /path/to/images --list` from `fpga/` to
+inspect the mapping offline. Each figure requests only the probes it needs.
+The baseline plots in scenarios 1 and 4 use measured VOQ states to mark migration times.
 
 ### 4. Plot and verify the results
 

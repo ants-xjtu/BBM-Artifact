@@ -131,6 +131,12 @@ def run_fpga(root, cases, *, dry_run=False, process_only=False, methods=None,
                 else:
                     protect_capture(raw, outputs)
                     check_files(images, PAIR, measurements=False)
+                    # The checksummed fallback bundle predates automatic VIO map selection.
+                    if runtime == root / "bitstreams/runtime" and (
+                        b"vio_stats_v" in (images / "hb_switch.ltx").read_bytes()
+                    ):
+                        raise ValueError(f"{images} uses a newer probe map. Use the updated fpga/ "
+                                         "capture scripts for this image.")
             jobs[case].append((images, raw, signals, outputs))
             if not process_only:
                 count += len(signals)
