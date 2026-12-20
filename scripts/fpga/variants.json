@@ -2,69 +2,69 @@
   "scenario-1": {
     "bbm": {
       "branch": "scenario_1_bbm_v2",
-      "commit": "56c027724f4e3dbc95bba1f3b3b5b4b42c881a7f"
+      "commit": "aa1ff5a45c57e0941e89fee3382f72f098bb2624"
     },
     "dt": {
       "branch": "scenario_1_dt_v2",
-      "commit": "1f21a6908cd4fd9140396bcf28b82c25dd2eab3b"
+      "commit": "ae6918819f1a1245449446e27235749759252f50"
     },
     "dt-2d2s": {
       "branch": "scenario_1_2d2s_v2",
-      "commit": "32e089755b472dee31a3e8e19c8084b42f406606"
+      "commit": "fbab8cda6e8d2cbc07aee9f159dacce5da9db369"
     }
   },
   "scenario-2": {
     "bbm": {
       "branch": "scenario_2_bbm_v2",
-      "commit": "891707f53e963e03760ea8826b49a9d84d6625de"
+      "commit": "ac80508bef156a29def06b26a2ef279cc857bd14"
     },
     "dt": {
       "branch": "scenario_2_dt_v2",
-      "commit": "851505c788ebe56c6c5b8a8c2f9433ee0d9f51a0"
+      "commit": "7c55c95cfe3cc99c37d976d7b817caa8448f2de9"
     },
     "small_dram": {
       "branch": "scenario_2_small_dram_v2",
-      "commit": "e30547a5fa66756ad939c900ec4f38d1d7241f92"
+      "commit": "dd4f7cccacf9552a90f65f4512cd255d550201fb"
     },
     "large_dram": {
       "branch": "scenario_2_large_dram_v2",
-      "commit": "be7f67de058af6ad5bac3ccd79e7ead0217afdf8"
+      "commit": "e2d3666ab0840e06e3ced09c57c4eb6c05dd0692"
     }
   },
   "scenario-3": {
     "bbm": {
       "branch": "scenario_3_bbm_v2",
-      "commit": "57b2798f7792e2a74115918bf5c6fc953210a9e4"
+      "commit": "e7f50ea04e85857972732d79b7ec1b3fbf233b41"
     },
     "dt": {
       "branch": "scenario_3_dt_v2",
-      "commit": "eb38a2fc97e951c1ae17230834ad6980fbc4fb8a"
+      "commit": "4571c56a6ecd475d769f0f96ec8ed686f24b3047"
     },
     "dt-1d2s": {
       "branch": "scenario_3_1d2s_v2",
-      "commit": "188d7dc09f80e6a97e72b217a5ba59dca06ff439"
+      "commit": "71694f54d8fbd6f2da8436cceed1b869e5fd7eb3"
     },
     "dt-2d1s": {
       "branch": "scenario_3_2d1s_v2",
-      "commit": "b7e3b62a51e3b49ead7aedbe5cf1a4725058e6c8"
+      "commit": "4a14526ed776606017a36e6004074778da1fb965"
     },
     "route-admin": {
       "branch": "scenario_3_route_admin",
-      "commit": "2e8b84b89524859c774839292a8f54ed02a83274"
+      "commit": "85b2033452bb574a59311902ca31382d859c6374"
     }
   },
   "scenario-4": {
     "bbm": {
       "branch": "scenario_4_bbm_v2",
-      "commit": "450ffe5bced90daa1fe2f2926ddd6fdcbdcddab5"
+      "commit": "67e612b6aba240f06248ff24b1154b82e32b4deb"
     },
     "dt": {
       "branch": "scenario_4_dt_v2",
-      "commit": "046018f74b739f731dd8168dd46d5ec1da5c5e5b"
+      "commit": "b5a308ad0314815132d5b6f095d69b73109e155a"
     },
     "dt-2d": {
       "branch": "scenario_4_2d_v2",
-      "commit": "c1899fe1972529420f960792eefa0c73478dcd84"
+      "commit": "3de836caa20e6af40c79196adf7aadd7badd49e1"
     }
   }
 }
