@@ -1,7 +1,5 @@
 """Queue migration annotations shared by the pathological and reactive scenarios."""
 
-import warnings
-
 import numpy as np
 from matplotlib.offsetbox import AnnotationBbox, TextArea, VPacker
 
@@ -10,18 +8,9 @@ from scripts.common.fpga.queue_events import migration_time_us
 from scripts.common.plotting import tex_line_metrics
 
 
-def migration_point(data, paper_time_us):
-    """Infer migration time from the queue states in either data tree."""
-    capture = data["bm_logdir"].resolve()
-    if (capture / "voq_state.csv").is_file():
-        time_us = migration_time_us(capture)
-    else:
-        warnings.warn(
-            f"No voq_state.csv in {capture}. Using the paper's {paper_time_us} µs "
-            "migration annotation.",
-            stacklevel=2,
-        )
-        time_us = paper_time_us
+def migration_point(data):
+    """Infer migration time from the queue states in this capture."""
+    time_us = migration_time_us(data["bm_logdir"])
     return time_us, np.interp(time_us, data["sram_time_us"], data["sram_usage_mb"])
 
 

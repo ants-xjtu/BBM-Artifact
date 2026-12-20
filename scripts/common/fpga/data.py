@@ -35,7 +35,7 @@ def read_fpga_csv(logfile):
     return df
 
 
-def _read_decimal_counter(path, counter, sample='sample'):
+def read_decimal_counter(path, counter, sample='Sample in Buffer'):
     """Read decoded counters without skipping the first sample as a radix row."""
     df = pd.read_csv(path, usecols=[sample, counter], dtype='int64')
     df = df.rename(columns={sample: 'clk', counter: 'out'})
@@ -47,15 +47,7 @@ def _read_decimal_counter(path, counter, sample='sample'):
 
 def read_dropped(logdir):
     """Read the cumulative TM counter. Per-queue drops can differ from this total."""
-    directory = Path(logdir)
-    summary = directory / 'buffer-summary.csv'
-    decoded = directory / 'tm_dropped_pkts.csv'
-    if decoded.is_file():
-        df = _read_decimal_counter(decoded, 'total_dropped_pkt', 'Sample in Buffer')
-    elif summary.is_file():
-        df = _read_decimal_counter(summary, 'dropped_packets')
-    else:
-        df = read_fpga_csv(directory / 'total_dropped_pkt.csv')
+    df = read_decimal_counter(Path(logdir) / 'tm_dropped_pkts.csv', 'total_dropped_pkt')
     df = df.rename(columns={
         'out': 'n_dropped',
     })
@@ -65,15 +57,7 @@ def read_dropped(logdir):
 
 
 def read_usage(logdir, memory):
-    directory = Path(logdir)
-    summary = directory / 'buffer-summary.csv'
-    decoded = directory / f'{memory}_buffer_usage.csv'
-    if decoded.is_file():
-        df = _read_decimal_counter(decoded, f'{memory}_usage', 'Sample in Buffer')
-    elif summary.is_file():
-        df = _read_decimal_counter(summary, f'{memory}_cells')
-    else:
-        df = read_fpga_csv(directory / f'{memory}_usage.csv')
+    df = read_decimal_counter(Path(logdir) / f'{memory}_buffer_usage.csv', f'{memory}_usage')
     df['usage'] = df['out'] * cell_size
     return df
 

@@ -6,40 +6,47 @@ from collections import Counter
 from importlib import import_module
 import os
 from pathlib import Path
-import sys
 from tempfile import TemporaryDirectory
 
 from scripts.cases import BACKBONE, CASES, FPGA, NS3_CASES, add_case_argument, ns3_groups, selected_cases
 from scripts.evaluation.ns3 import ai, backbone, themis
+from scripts.execution.planner import build_plan
+from scripts.fpga.measurements import PORTS, tables_for
 from scripts.layout import (
     ABLATION, CROSSCHECK, FPGA_EVALUATION, FPGA_SECTIONS, FPGA_SUPPLEMENT, MOTIVATION,
-    NS3_EVALUATION, THEMIS_SWEEP,
-    crosscheck_captures, crosscheck_directory, fpga_directory, fpga_path, has_capture, ns3_directory,
+    NS3_EVALUATION, PORT_SUMMARY, THEMIS_SWEEP, check_table_path,
+    crosscheck_captures, crosscheck_directory, fpga_directory, fpga_path, ns3_directory, ns3_tables,
 )
 
 ROOT = Path(__file__).resolve().parent
 PLOT_CASES = CASES
 
 
-def available_cases(cases, data, *, skip_missing=False):
-    # A partial capture must still reach its plotter to report missing files.
-    for case in cases:
-        missing = None
-        if case in FPGA:
-            if not any(has_capture(fpga_directory(data, case, section)) for section in FPGA_SECTIONS):
-                missing = f"no FPGA inputs under {fpga_directory(data, case)}"
-        elif case == "crosscheck":
-            ns3 = crosscheck_directory(data) / "ns3"
-            if not any(ns3.glob("*.csv")):
-                missing = f"no ns-3 summaries under {ns3}"
-            elif not any(any(path.glob("*.csv")) for path in crosscheck_captures(data).values()):
-                missing = "no FPGA inputs for the scenario 2 comparison"
-        if missing:
-            if not skip_missing:
-                raise FileNotFoundError(f"{case}: {missing}")
-            print(f"Skipping {case} because there are {missing}.", file=sys.stderr)
-            continue
-        yield case
+def plot_inputs(scenes, case):
+    """List the plot tables exported by the selected tasks, relative to either data root."""
+    paths = set()
+    for task in build_plan(case, scenes):
+        scene = task.scenario
+        if task.platform == "fpga":
+            scope = "main" if case == "main" else task.group
+            for method in task.methods:
+                for directory, tables in tables_for(scene, method, scope).items():
+                    # Figure 31 uses a single scenario summary of the per-method traces.
+                    paths.update(directory / name for name in tables if name not in PORTS)
+                    if "port.csv" in tables:
+                        paths.add(directory.parent / PORT_SUMMARY)
+        else:
+            paths.update(ns3_tables(task.group, scene))
+    return sorted(paths)
+
+
+def check_inputs(data, scenes, case):
+    """Check only selected files. Reject redirects through a file or parent directory."""
+    for relative in plot_inputs(scenes, case):
+        path = data / relative
+        check_table_path(path)
+        if not path.is_file() or not path.stat().st_size:
+            raise FileNotFoundError(f"Missing or empty plot input: {path}")
 
 
 def plotter(directory):
@@ -50,13 +57,7 @@ def plotter(directory):
 def plot_scenarios(scenes, data, output, *, case="all"):
     from scripts.common.plotting import paper_panel_context
 
-    # Figure 14 uses a common axis when both backbone workloads are selected.
     groups = ns3_groups(case)
-    workloads = [scene for scene in scenes if scene in BACKBONE and "ns3-main" in groups]
-    if workloads:
-        losses = {name: backbone.load_loss(ns3_directory(data, name)) for name in workloads}
-        upper = backbone.loss_upper(losses.values())
-
     for scene in scenes:
         with paper_panel_context():
             if scene in FPGA:
@@ -72,16 +73,18 @@ def plot_scenarios(scenes, data, output, *, case="all"):
                 print(f"Plotting {scene} from {source / 'ns3'} and", *captures.values(), flush=True)
                 plotter(CROSSCHECK).render(source, output, captures=captures)
             else:
-                print(f"Plotting {scene} from {data}", flush=True)
                 if "ns3-main" in groups:
-                    module = plotter(NS3_EVALUATION / scene)
+                    source = ns3_directory(data, scene)
+                    print(f"Plotting {scene} from {source}", flush=True)
+                    plotter(NS3_EVALUATION / scene).render(source, output)
                     if scene in BACKBONE:
-                        module.render(losses[scene], output, upper)
-                        plotter(ABLATION).render(ns3_directory(data, scene, ABLATION), output, scene)
-                    else:
-                        module.render(ns3_directory(data, scene), output)
+                        source = ns3_directory(data, scene, ABLATION)
+                        print(f"Plotting ablation from {source}", flush=True)
+                        plotter(ABLATION).render(source, output, scene)
                 if "themis-sweep" in groups:
-                    plotter(THEMIS_SWEEP).render(ns3_directory(data, scene, THEMIS_SWEEP), output, scene)
+                    source = ns3_directory(data, scene, THEMIS_SWEEP)
+                    print(f"Plotting Themis sweep from {source}", flush=True)
+                    plotter(THEMIS_SWEEP).render(source, output, scene)
 
 
 def rendered_figures(scene):
@@ -186,9 +189,10 @@ def panel_outputs(scenes, output, mode, *, case="all"):
     return files
 
 
-def publish(scenes, data, output, mode, **selection):
+def publish(scenes, data, output, mode, *, case="all"):
+    check_inputs(data, scenes, case)
     os.environ.setdefault("MPLBACKEND", "Agg")
-    files = panel_outputs(scenes, output, mode, **selection)
+    files = panel_outputs(scenes, output, mode, case=case)
     directories = Counter(target.parent for target in files.values())
     for directory in directories:
         # A symlink in the experiment path could redirect writes outside figures/.
@@ -197,7 +201,7 @@ def publish(scenes, data, output, mode, **selection):
     output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".plots-", dir=output) as tmp:
         stage = Path(tmp)
-        plot_scenarios(scenes, data, stage, **selection)
+        plot_scenarios(scenes, data, stage, case=case)
         actual = {pdf.name for pdf in stage.glob("*.pdf") if pdf.stat().st_size}
         if files.keys() != actual:
             raise ValueError(f"Unexpected set of rendered PDFs: {sorted(files.keys() ^ actual)}")
@@ -228,10 +232,7 @@ def main():
     if output == ROOT or any(output.is_relative_to(path) for path in protected):
         parser.error(f"Refusing to write PDFs to protected directory {output}")
     try:
-        selection = {"case": args.case} if args.case in ("ns3-main", "themis-sweep", "main") else {}
-        # A published archive must cover every requested case, even for --case all.
-        scenes = tuple(available_cases(cases, data, skip_missing=args.case == "all" and not args.quick_start))
-        publish(scenes, data, output, mode, **selection)
+        publish(cases, data, output, mode, case=args.case)
     except (OSError, ValueError, ImportError) as exc:
         parser.exit(1, f"plot.py: {exc}\n")
 

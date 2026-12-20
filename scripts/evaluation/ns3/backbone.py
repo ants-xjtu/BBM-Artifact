@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import csv
 import math
-from collections.abc import Iterable
 from pathlib import Path
 
 from scripts.evaluation.ns3 import themis
 
 
 LOADS = tuple(range(20, 100, 10))
+FIGURE_14_Y_MAX = 23.83485
 SELECTED_THEMIS = themis.key(themis.BASELINE)
 METHODS = {
     "bbm": "BBM",
@@ -31,18 +31,16 @@ def _number(row: dict[str, str], field: str, location: str) -> float:
     return value
 
 
-def read_rows(path: Path, methods, *, hit_methods=(), legacy_hits=False):
+def read_rows(path: Path, methods, *, hit_methods=()):
     """Validate loss records and any hit rates required by the appendix."""
     methods = frozenset(methods)
-    hit_fields = ("sram_hit_rate",) if legacy_hits else ("sram_hit_rate", "worst_port_sram_hit_rate")
+    hit_fields = ("sram_hit_rate", "worst_port_sram_hit_rate")
     with path.open(newline="", encoding="utf-8-sig") as stream:
         reader = csv.DictReader(stream)
         header = reader.fieldnames or []
         required = {"bm", "load_percent", "status", "drop_rate"}
         if hit_methods:
             required.update(("hit_rate_status", *hit_fields))
-            if legacy_hits:
-                required.add("load_label")
         missing = sorted(required - set(header))
         if missing or len(header) != len(set(header)):
             raise ValueError(f"{path}: duplicate columns or missing fields {missing}")
@@ -83,28 +81,12 @@ def read_rows(path: Path, methods, *, hit_methods=(), legacy_hits=False):
 
 
 def load_loss(data: Path, methods=METHODS) -> dict[str, list[float]]:
-    """Read a flat workload summary or an older run's across-load layout."""
-    data = Path(data)
-    table = data / "bm-summary.csv"
-    legacy = data / "across-load/bm-summary.csv"
-    if not table.is_file() and legacy.is_file():
-        table = legacy
-    return loss_curves(table, methods)
-
-
-def loss_curves(path: Path, methods) -> dict[str, list[float]]:
-    """Read packet-loss percentages for the selected policies from a CSV file."""
-    rows = read_rows(path, methods)
+    """Read packet loss from the selected section's own summary."""
+    rows = read_rows(Path(data) / "bm-summary.csv", methods)
     return {
         bm: [100 * float(rows[bm, load]["drop_rate"]) for load in LOADS]
         for bm in methods
     }
-
-
-def loss_upper(losses: Iterable[dict[str, list[float]]]) -> float:
-    """Return a common Figure 14 y-axis upper bound for loaded curves."""
-    peak = max(max(curve[bm]) for curve in losses for bm in METHODS)
-    return peak * 1.08 if peak > 0 else 1.0
 
 
 def workload_slug(workload: str) -> str:
@@ -114,11 +96,15 @@ def workload_slug(workload: str) -> str:
     return slug
 
 
-def render(loss: dict[str, list[float]], output: Path, workload: str, upper: float) -> None:
+def render(data: Path, output: Path, workload: str) -> None:
     """Render the Figure 14 panel for one backbone workload."""
     import matplotlib.pyplot as plt
     from scripts.common import plotting as myplot
 
+    loss = load_loss(data)
+    # Both Figure 14 panels use the published y-axis range. Extend it only
+    # when this workload needs more headroom, even when plotting both panels.
+    upper = max(FIGURE_14_Y_MAX, 1.08 * max(max(values) for values in loss.values()))
     path = Path(output) / f"backbone-{workload_slug(workload)}-packet-loss.pdf"
     styles = myplot.comparison_line_styles(METHODS, skip_first_color=False)
     fig, ax = plt.subplots()

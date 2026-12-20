@@ -5,7 +5,7 @@ from scripts.motivation.migration import annotate_migration, migration_point
 
 
 def customize_dt_buffer(plot, data, scenario):
-    time_us, sram_mb = migration_point(data, 35)
+    time_us, sram_mb = migration_point(data)
     annotate_migration(plot, time_us, 1.2, "Migrate to DRAM", (time_us + 5, sram_mb - 0.8))
 
     # Figure 3(a) marks the part of the trace where SRAM is saturated.
@@ -24,7 +24,7 @@ def customize_dt_buffer(plot, data, scenario):
 
 def customize_2d2s_buffer(plot, data, scenario):
     plot.ax.legend(loc="upper right", bbox_to_anchor=(1, 0.8))
-    time_us, sram_mb = migration_point(data, 35)
+    time_us, sram_mb = migration_point(data)
     annotate_migration(
         plot, time_us, sram_mb + 0.1, "2 queues migrate to DRAM",
         (time_us + 8, sram_mb + 0.25),

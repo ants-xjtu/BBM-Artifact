@@ -21,10 +21,10 @@ import pandas as pd
 
 import scripts.common.plotting as myplot
 from scripts.common.fpga.port_utilization_data import (
-    load_port_cycle_data,
     load_port_summary,
     normalize_config,
 )
+from scripts.layout import PORT_SUMMARY
 
 
 Y_TICKS = (0, 25, 50, 75, 100)
@@ -281,12 +281,8 @@ def render_port_utilization(
         ):
             raise ValueError("aux_dir must be outside output_dir")
 
-    summary = Path(data_dir) / normalized["logdir"] / "port-utilization.tsv"
-    if summary.is_file() and not any((summary.parent / key / "port.csv").is_file()
-                                     for key, _ in normalized["methods"]):
-        data = load_port_summary(normalized, summary)
-    else:
-        data = load_port_cycle_data(normalized, data_dir)
+    summary = Path(data_dir) / normalized["logdir"] / PORT_SUMMARY
+    data = load_port_summary(normalized, summary)
     plot = render_port_utilization_plot(normalized, data)
     try:
         myplot.savefig(plot.fig, output, fixed_canvas=True)

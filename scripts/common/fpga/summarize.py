@@ -11,16 +11,17 @@ import argparse
 from importlib import import_module
 from pathlib import Path
 import shutil
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import pandas as pd
 
 from scripts.appendix.crosscheck.config import CROSSCHECK_METHODS
 from scripts.cases import FPGA
-from scripts.common.fpga.data import read_dropped, read_fpga_csv, read_usage
+from scripts.common.fpga.data import read_decimal_counter, read_fpga_csv
 from scripts.common.fpga.port_utilization_data import load_port_cycle_data
 from scripts.fpga.measurements import PORTS, QUEUES, USAGE, signals_for, tables_for
-from scripts.layout import FPGA_SUPPLEMENT, fpga_capture_name
+from scripts.layout import FPGA_SUPPLEMENT, PORT_SUMMARY, fpga_capture_name
 
 
 PORT_TABLES = {
@@ -39,16 +40,21 @@ def _read_counters(source: Path) -> dict[str, pd.DataFrame]:
     raw = drops and raw_drop.is_file() and all(
         (source / f"{memory}_usage.csv").is_file() for memory in ("sram", "dram")
     )
-    counters = {}
-    for memory in ("sram", "dram"):
-        frame = read_fpga_csv(source / f"{memory}_usage.csv") if raw else read_usage(source, memory)
-        counters[f"{memory}_buffer_usage.csv"] = frame[["clk", "out"]].rename(
-            columns={"clk": "Sample in Buffer", "out": f"{memory}_usage"})
+    fields = {f"{memory}_buffer_usage.csv": (f"{memory}_usage", f"{memory}_cells")
+              for memory in ("sram", "dram")}
     if drops:
-        frame = read_fpga_csv(raw_drop) if raw else read_dropped(source)
-        column = "out" if raw else "n_dropped"
-        counters["tm_dropped_pkts.csv"] = frame[["clk", column]].rename(
-            columns={"clk": "Sample in Buffer", column: "total_dropped_pkt"})
+        fields["tm_dropped_pkts.csv"] = ("total_dropped_pkt", "dropped_packets")
+    counters = {}
+    summary = source / "buffer-summary.csv"
+    for name, (counter, legacy) in fields.items():
+        if not raw and (source / name).is_file():
+            frame = read_decimal_counter(source / name, counter)
+        elif not raw and summary.is_file():
+            frame = read_decimal_counter(summary, legacy, sample="sample")
+        else:
+            frame = read_fpga_csv(source / f"{counter}.csv")
+        counters[name] = frame[["clk", "out"]].rename(
+            columns={"clk": "Sample in Buffer", "out": counter})
     samples = counters[USAGE[0]]["Sample in Buffer"]
     if not all(table["Sample in Buffer"].equals(samples) for table in counters.values()):
         raise ValueError(f"unaligned counter samples in {source}")
@@ -74,7 +80,7 @@ def _write_state_events(source: Path, target: Path) -> None:
 
 
 def _capture_ports(source: Path, case: str) -> pd.DataFrame:
-    """Recompute Figure 31 from the same port and queue traces as the raw plotter."""
+    """Compute Figure 31 from decoded port and queue traces for one scenario."""
     config = import_module(f"scripts.appendix.fpga-supplement.{case}.config").PORT_UTILIZATION_CONFIG
     data = load_port_cycle_data(config, source)
     backlogged = data["methods"]
@@ -90,13 +96,22 @@ def _capture_ports(source: Path, case: str) -> pd.DataFrame:
                                        "burst_window_percent", "burst_window_us"])
 
 
+def write_port_summary(target: Path, case: str) -> None:
+    """Publish a complete Figure 31 table alongside the method directories."""
+    ports = _capture_ports(target.parent, case)
+    with TemporaryDirectory(dir=target.parent, prefix=".ports-") as tmp:
+        staged = Path(tmp) / target.name
+        ports.to_csv(staged, sep="\t", index=False)
+        staged.replace(target)
+
+
 def _write_scenario(source: Path, output: Path, case: str, ports: pd.DataFrame) -> None:
     methods = {path.name for path in source.iterdir() if path.is_dir() and path.name != ".decoder"}
     if set(ports.method) != methods:
         raise ValueError(f"Figure 31 methods do not match {source}")
     supplement = output / FPGA_SUPPLEMENT / case
     supplement.mkdir(parents=True, exist_ok=True)
-    ports.to_csv(supplement / "port-utilization.tsv", sep="\t", index=False)
+    ports.to_csv(supplement / PORT_SUMMARY, sep="\t", index=False)
     for method in sorted(methods):
         capture = source / method
         tables = tables_for(case, method, "fpga")

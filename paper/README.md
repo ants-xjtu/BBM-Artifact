@@ -39,8 +39,10 @@ Figure numbers link to reference PDFs. Descriptions link to plotting scripts.
 ## Reference data
 
 [`paper/data/`](data/) follows the [output layout of `run.py`](../README.md#4-plot-and-verify-the-results).
-Use `--quick-start` for the archived measurements and `--reproduce` for a
-local run in `results/`.
+Both modes read the same 82 plot tables relative to `paper/data/` for
+`--quick-start` or `results/` for `--reproduce`. Each section and scenario
+reads its own files. A missing table stops the selected plots, even if a
+different section contains the same measurements.
 
 - MAWI and SNDlib each have one `bm-summary.csv` per section. The ablation
   tables are copies of the main tables. The Themis sweep includes
@@ -51,9 +53,11 @@ local run in `results/`.
 - FPGA buffer occupancy and drop counters use separate CSVs per method.
   Scenario 1 also retains the two baselines' read throughput and drop counts.
   The archived `voq_state.csv` files record the initial state and transitions.
-- Figure 31 reads one `port-utilization.tsv` per archived scenario. These
-  percentages cannot recover the per-cycle port and queue traces used by
-  a local run. Figure 31(a) uses the same DT captures as Figures 3 and 4,
+- Figure 31 reads one `port-utilization.tsv` per scenario in both modes.
+  A local run computes this table from decoded port and queue traces during
+  post-processing. The archive retains only the utilization percentages,
+  which cannot recover the per-cycle traces. Figure 31(a) uses the same
+  DT captures as Figures 3 and 4,
   so its port utilization differs slightly from the reference PDF.
 - Figures 24 and 25 read [their own FPGA tables](data/appendix/crosscheck/fpga/).
   The archived tables come from Scenario 2. A new run captures BBM and DT

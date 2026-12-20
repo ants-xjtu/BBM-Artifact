@@ -5,6 +5,6 @@ from pathlib import Path
 from scripts.evaluation.ns3 import backbone
 
 
-def render(loss: dict[str, list[float]], output: Path, upper: float):
-    """Render Figure 14(b) from loaded SNDlib loss curves."""
-    backbone.render(loss, output, "sndlib", upper)
+def render(data: Path, output: Path):
+    """Render Figure 14(b) from SNDlib loss curves."""
+    backbone.render(data, output, "sndlib")

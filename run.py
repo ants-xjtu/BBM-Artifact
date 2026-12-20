@@ -13,11 +13,11 @@ import subprocess
 import sys
 from threading import Event
 
-from scripts.cases import BACKBONE, FPGA, add_case_argument, selected_cases
+from scripts.cases import FPGA, add_case_argument, selected_cases
 from scripts.execution import ns3
-from scripts.execution.planner import MOTIVATION, build_plan
+from scripts.execution.planner import build_plan
 from scripts.fpga import runner
-from scripts.layout import ABLATION, CROSSCHECK, NS3_EVALUATION, THEMIS_SWEEP
+from scripts.layout import check_table_path, ns3_tables
 
 ROOT = Path(__file__).resolve().parent
 RESULTS = ROOT / "results"
@@ -30,16 +30,15 @@ def execute(command, dry_run):
 
 def summarize(task, args):
     """Send each post-processor the directory used by its plotter."""
-    scene = task.scenario
-    if scene == MOTIVATION:
-        output = RESULTS / CROSSCHECK / "ns3"
-    else:
-        section = THEMIS_SWEEP if task.group == "themis-sweep" else NS3_EVALUATION
-        output = RESULTS / section / scene
-    execute(ns3.summary_command(ROOT / "ns3", task, args.jobs, output), args.dry_run)
-    if task.group == "ns3-main" and scene in BACKBONE:
-        source = output / "bm-summary.csv"
-        target = RESULTS / ABLATION / scene / source.name
+    tables = [RESULTS / path for path in ns3_tables(task.group, task.scenario)]
+    if not args.dry_run:
+        for path in tables:
+            check_table_path(path)
+    source = tables[0]
+    execute(ns3.summary_command(ROOT / "ns3", task, args.jobs, source.parent), args.dry_run)
+    # The native exporter writes both crosscheck tables into the same directory.
+    if task.group == "ns3-main" and len(tables) == 2:
+        target = tables[1]
         print(f"  Copy {source} -> {target}", flush=True)
         if not args.dry_run:
             target.parent.mkdir(parents=True, exist_ok=True)

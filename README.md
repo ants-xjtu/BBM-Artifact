@@ -30,6 +30,11 @@ python plot.py --case all --quick-start
 Expect **64 PDFs across 24 figures** under [figures/](figures/).
 Each `quick-start-fig*.pdf` sits beside its `reference-fig*.pdf` original.
 
+Both plotting modes use the same relative paths, readers and renderers. The
+input root changes from `paper/data/` to `results/` for `--reproduce`, and the
+PDF prefix changes to `reproduce-`. Each section and scenario has its own
+plot tables, even when two tables contain identical measurements.
+
 ## Rerun the experiments
 
 Keep the [Python environment](#setup) active. A full run needs SSH access to the [submodules](.gitmodules),
@@ -99,17 +104,27 @@ python run.py --case all --fpga-images rebuild
 
 After `run.py` succeeds, use `python plot.py --case all --reproduce` to plot the data in `results/`.
 
+Before rendering, `plot.py` checks every input for the selected cases. A missing,
+empty or linked table stops the command and identifies the path. For a partial
+run, select just the experiments you completed, for example
+`python plot.py --case ns3-main --reproduce` or
+`python plot.py --case themis-sweep --reproduce`. If your results use the older
+`across-load/` layout, regenerate the summaries from saved runs as described below.
+
 For each FPGA method, `run.py` calls `fpga/run.sh` to save the raw ILA probes in
 `fpga/results/scenario-N/<method>/run/`. The independent crosscheck uses
 `fpga/results/crosscheck/<method>/run/`. Each capture is decoded once by
-`fpga/post-process.sh`, which exports only the CSVs used by each set of figures.
+`fpga/post-process.sh`, which exports separate CSVs for each section.
+Once all methods in a scenario have port and queue measurements, `run.py`
+computes that scenario's Figure 31 table. The plotter reads the table directly.
 
-| Figures | FPGA input directory under `results/` |
+| Figures | FPGA plot inputs under either data root |
 | --- | --- |
 | 3–7 | `motivation/scenario-N/<method>/` for each baseline |
 | 10–13 | `evaluation/fpga/scenario-N/bbm/` |
 | 24–25 | `appendix/crosscheck/fpga/{bbm,dt}/` |
-| 31–34 | `appendix/fpga-supplement/scenario-N/<method>/` |
+| 31 | `appendix/fpga-supplement/scenario-N/port-utilization.tsv` |
+| 32–34 | `appendix/fpga-supplement/scenario-N/bbm/` |
 
 Live runs replace the selected methods' measurements in place. To refresh
 the CSVs from saved probes without accessing the board, run
@@ -144,5 +159,5 @@ python plot.py --case all --reproduce
 find figures -type f -name 'reproduce-fig*.pdf' -size +0c | wc -l
 ```
 
-Expect **64 PDFs** and no `Skipping` messages. Compare each `reproduce-fig*.pdf`
+Expect **64 PDFs**. Compare each `reproduce-fig*.pdf`
 with the matching `reference-fig*.pdf` in the same directory.

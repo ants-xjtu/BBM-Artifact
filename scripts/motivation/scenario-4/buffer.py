@@ -5,7 +5,7 @@ from scripts.motivation.migration import annotate_migration, migration_point
 
 
 def customize_dt_buffer(plot, data, scenario):
-    time_us, sram_mb = migration_point(data, 19)
+    time_us, sram_mb = migration_point(data)
     plot.ax.set_xlim(left=-30)
     annotate_migration(
         plot, time_us, sram_mb, "Migrate", (time_us - 10, sram_mb + 0.3),
@@ -22,7 +22,7 @@ def customize_dt_buffer(plot, data, scenario):
 
 
 def customize_2d_buffer(plot, data, scenario):
-    time_us, sram_mb = migration_point(data, 4)
+    time_us, sram_mb = migration_point(data)
     plot.ax.set_xlim(left=-40)
     annotate_migration(
         plot, time_us, sram_mb, "Migrate", (time_us - 8, sram_mb + 0.5),

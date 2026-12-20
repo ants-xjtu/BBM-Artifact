@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from .appendix.crosscheck.config import CROSSCHECK_METHODS
 from .cases import BACKBONE
 
 MOTIVATION = Path("motivation")
@@ -12,6 +13,15 @@ CROSSCHECK = Path("appendix/crosscheck")
 THEMIS_SWEEP = Path("appendix/themis-sweep")
 FPGA_SUPPLEMENT = Path("appendix/fpga-supplement")
 FPGA_SECTIONS = (MOTIVATION, FPGA_EVALUATION, FPGA_SUPPLEMENT)
+PORT_SUMMARY = "port-utilization.tsv"
+
+
+def check_table_path(path):
+    """An experiment must own its tables, including duplicated measurements."""
+    if path.resolve() != path.absolute():
+        raise ValueError(f"Linked experiment path: {path}")
+    if path.exists() and (not path.is_file() or path.stat().st_nlink > 1):
+        raise ValueError(f"Expected an independent regular file: {path}")
 
 
 def fpga_path(section, case):
@@ -23,47 +33,31 @@ def fpga_capture_name(case):
     return f"motivation_{case.removeprefix('scenario-')}"
 
 
-def has_capture(directory):
-    return (directory / "port-utilization.tsv").is_file() or any(directory.glob("*/*.csv"))
-
-
 def fpga_directory(data, case, section=MOTIVATION):
-    """Use the same section and scenario for archived and live measurements."""
     return data / fpga_path(section, case)
 
 
 def crosscheck_directory(data):
-    local = data / CROSSCHECK
-    legacy = data / "crosscheck"
-    # Empty tracked placeholders should not hide measurements from an earlier checkout.
-    if legacy.is_dir() and not any((local / "ns3").glob("*.csv")) and not has_capture(local / "fpga"):
-        return legacy
-    return local
+    return data / CROSSCHECK
 
 
 def crosscheck_captures(data):
-    """Read both methods from the comparison's own directory."""
     dedicated = crosscheck_directory(data) / "fpga"
-    if data.name == "results":
-        # Only the CSVs being read matter. An unused legacy pointer can remain after an upgrade.
-        shared = data.parent / "fpga/results/.runs/scenario-2"
-        if any(p.is_symlink() and p.resolve().is_relative_to(shared) for p in dedicated.glob("*/*.csv")):
-            raise FileNotFoundError("Move the old Scenario 2 CSV links aside, then run "
-                                    "python run.py --case crosscheck --platform fpga.")
-    return {method: dedicated / method for method in ("bbm", "dt")}
+    return {method: dedicated / method for method in CROSSCHECK_METHODS}
 
 
 def ns3_directory(data, workload, section=NS3_EVALUATION):
-    """Only older local runs may need a table from another section."""
-    selected = data / section / workload
-    if data.name != "results":
-        return selected
-    main = data / NS3_EVALUATION / workload
-    if workload in BACKBONE:
-        if (selected / "bm-summary.csv").is_file():
-            return selected
-        if section == ABLATION and (main / "bm-summary.csv").is_file():
-            return main
-    candidates = (selected, main, data / "ns3" / workload)
-    summary = "ai-workload-summary.csv" if workload == "leaf-spine-ai" else "across-load/bm-summary.csv"
-    return next((path for path in candidates if (path / summary).is_file()), candidates[0])
+    return data / section / workload
+
+
+def ns3_tables(group, workload):
+    """Return the simulator's output paths and any section-specific copy."""
+    if group == "crosscheck":
+        directory = CROSSCHECK / "ns3"
+        return directory / "buffer-occupancy.csv", directory / "memory-throughput.csv"
+    section = THEMIS_SWEEP if group == "themis-sweep" else NS3_EVALUATION
+    name = "bm-summary.csv" if workload in BACKBONE else "ai-workload-summary.csv"
+    table = section / workload / name
+    if group == "ns3-main" and workload in BACKBONE:
+        return table, ABLATION / workload / name
+    return (table,)

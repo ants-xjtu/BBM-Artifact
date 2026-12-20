@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import copy
-import csv
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -17,79 +16,15 @@ HIT_METHODS = (themis.ORIGINAL, backbone.SELECTED_THEMIS)
 
 def _read_backbone(data: Path):
     """Read Themis loss and hit-rate rows from one appendix workload."""
-    path = data / "bm-summary.csv"
-    legacy = not path.is_file() and (data / "across-load/bm-summary.csv").is_file()
-    if legacy:
-        path = data / "across-load/bm-summary.csv"
-    selected = backbone.read_rows(path, themis.METHODS, hit_methods=HIT_METHODS, legacy_hits=legacy)
+    selected = backbone.read_rows(data / "bm-summary.csv", themis.METHODS, hit_methods=HIT_METHODS)
 
     def curve(bm, field):
         return [100 * float(selected[bm, load][field])
                 for load in backbone.LOADS]
 
-    if legacy:
-        # Older runs have separate per-load VOQ tables.
-        worst = _worst_port_curves(selected, data / "by-load")
-    else:
-        worst = {bm: curve(bm, "worst_port_sram_hit_rate") for bm in HIT_METHODS}
+    worst = {bm: curve(bm, "worst_port_sram_hit_rate") for bm in HIT_METHODS}
     loss = {bm: curve(bm, "drop_rate") for bm in themis.METHODS}
     return loss, curve(themis.ORIGINAL, "sram_hit_rate"), worst
-
-
-def _worst_port_hit_rates(path: Path, *, sram_over_total=False):
-    required = {"bm", "port", "sram_unique_dequeue_pkts", "dram_unique_dequeue_pkts"}
-    by_method = {bm: {} for bm in HIT_METHODS}
-    with path.open(newline="", encoding="utf-8-sig") as stream:
-        reader = csv.DictReader(stream)
-        fields = reader.fieldnames or []
-        if len(fields) != len(set(fields)) or not required <= set(fields):
-            missing = sorted(required - set(fields))
-            raise ValueError(f"{path}: missing or duplicate required columns: {missing}")
-        for row in reader:
-            bm = row["bm"]
-            if bm not in by_method:
-                continue
-            try:
-                if None in row or None in row.values():
-                    raise ValueError("incorrect column count")
-                port = int(row["port"])
-                sram = int(row["sram_unique_dequeue_pkts"])
-                dram = int(row["dram_unique_dequeue_pkts"])
-                if port < 0 or not 0 <= dram <= sram:
-                    raise ValueError(f"invalid Themis port or dequeue counts for {bm}")
-                counters = by_method[bm].setdefault(port, [0, 0])
-                counters[0] += sram
-                counters[1] += dram
-            except (TypeError, ValueError) as exc:
-                raise ValueError(f"{path}:{reader.line_num}: {exc}") from exc
-    rates = {}
-    for bm, by_port in by_method.items():
-        # The paper counts SRAM and DRAM dequeues separately. Local runs
-        # count DRAM dequeues as a subset of the SRAM dequeue counter.
-        active = [sram / (sram + dram) if sram_over_total else 1 - dram / sram
-                  for sram, dram in by_port.values() if sram > 0]
-        if not active:
-            raise ValueError(f"{path}: no port has a positive dequeue count for {bm}")
-        rates[bm] = min(active)
-    return rates
-
-
-def _worst_port_curves(rows, by_load: Path):
-    curves = {bm: [] for bm in HIT_METHODS}
-    for load in backbone.LOADS:
-        label = rows[themis.ORIGINAL, load]["load_label"]
-        if not label or label != rows[backbone.SELECTED_THEMIS, load]["load_label"]:
-            raise ValueError(f"{by_load}: inconsistent Themis load labels at {load}%")
-        definitions = {rows[bm, load].get("hit_rate_definition", "") for bm in HIT_METHODS}
-        if definitions not in ({""}, {"sram_over_total"}):
-            raise ValueError(f"{by_load}: inconsistent or unknown hit-rate definition at {load}%")
-        rates = _worst_port_hit_rates(
-            by_load / label / "voq-hit-rate-summary.csv",
-            sram_over_total="sram_over_total" in definitions,
-        )
-        for bm in HIT_METHODS:
-            curves[bm].append(100 * rates[bm])
-    return curves
 
 
 def _hit(series, path: Path) -> None:
