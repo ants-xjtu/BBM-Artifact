@@ -1,0 +1,72 @@
+"""Shared CSV readers and unit conversions for the FPGA scenarios."""
+
+from pathlib import Path
+
+import pandas as pd
+
+
+clock_frequency = 400e6
+cell_size = 512
+packet_size = 8 * 1024
+
+
+def read_decimal_counter(path, counter):
+    """Read a decoded counter and convert its sample numbers to seconds."""
+    sample = "Sample in Buffer"
+    df = pd.read_csv(path, usecols=[sample, counter], dtype='int64')
+    df = df.rename(columns={sample: 'clk', counter: 'out'})
+    if df.empty or (df < 0).any().any() or not df.clk.diff().iloc[1:].eq(1).all():
+        raise ValueError(f'Invalid counter values or nonconsecutive samples in {path}')
+    df['time'] = df['clk'] / clock_frequency
+    return df
+
+
+def read_dropped(logdir):
+    """Read the cumulative TM counter. Per-queue drops can differ from this total."""
+    df = read_decimal_counter(Path(logdir) / 'tm_dropped_pkts.csv', 'total_dropped_pkt')
+    df = df.rename(columns={
+        'out': 'n_dropped',
+    })
+    df['n_dropped_cells'] = df['n_dropped'] * packet_size / cell_size
+    df['dropped_bytes'] = df['n_dropped'] * packet_size
+    return df
+
+
+def read_usage(logdir, memory):
+    df = read_decimal_counter(Path(logdir) / f'{memory}_buffer_usage.csv', f'{memory}_usage')
+    df['usage'] = df['out'] * cell_size
+    return df
+
+
+def read_dram_usage(logdir):
+    return read_usage(logdir, 'dram')
+
+
+def read_sram_usage(logdir):
+    return read_usage(logdir, 'sram')
+
+
+def read_dram_throughput(logfile):
+    """Average 1-us FPGA counters for display, keeping microseconds and Gbps."""
+    df = pd.read_csv(logfile, usecols=['time', 'throughput_gbps'])
+    return df.groupby(df.index // 5).mean()
+
+
+def read_queue_occupancy(path, memory, ports, window_us):
+    """Read decoded per-queue cell counters without dropping any data rows."""
+    import numpy as np
+    df = pd.read_csv(path)
+    samples = df['Sample in Buffer'].to_numpy()
+    if not len(samples) or not np.all(np.diff(samples) == 1):
+        raise ValueError('Queue samples must be consecutive')
+    time_us = samples / clock_frequency * 1e6
+    if time_us[-1] < window_us:
+        raise ValueError('Queue capture does not cover the requested window')
+    columns = [f'{memory}_voq_len_{port}' for port in ports]
+    cells = df[columns].to_numpy(dtype=float)
+    if not np.isfinite(cells).all() or (cells < 0).any():
+        raise ValueError('Queue occupancy must be finite and nonnegative')
+    result = pd.DataFrame({'time_us': time_us})
+    for port, column in zip(ports, columns):
+        result[f'port_{port}_kib'] = df[column] * cell_size / 1024
+    return result.loc[result.time_us <= window_us].reset_index(drop=True)

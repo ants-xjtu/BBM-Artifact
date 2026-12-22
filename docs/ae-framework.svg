@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1100" viewBox="0 0 1600 1100" role="img" aria-labelledby="title desc" font-family="Noto Sans CJK SC">
+  <title id="title">BBM Artifact AE 流程</title>
+  <desc id="desc">从仓库入口分出 Quick 归档重绘和 Reproduce 实验复现两条等高流程，最终生成并对照论文 PDF。</desc>
+  <defs>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#152238" flood-opacity="0.10"/>
+    </filter>
+    <marker id="arrow-neutral" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#6B778C"/>
+    </marker>
+    <marker id="arrow-blue" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#3975D4"/>
+    </marker>
+    <marker id="arrow-orange" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#C96D43"/>
+    </marker>
+    <style>
+      .title { font-size: 34px; font-weight: 700; fill: #1F2A3D; }
+      .subtitle { font-size: 16px; font-weight: 400; fill: #6B778C; }
+      .lane-title { font-size: 22px; font-weight: 700; letter-spacing: 1.2px; }
+      .node-title { font-size: 16px; font-weight: 600; fill: #1F2A3D; }
+      .node-sub { font-size: 13px; font-weight: 400; fill: #526173; }
+      .small { font-size: 12px; font-weight: 500; fill: #6B778C; }
+      .script { fill: #F7FBFF; stroke: #3975D4; }
+      .data { fill: #F5F9FF; stroke: #3975D4; }
+      .doc { fill: #F7FBFF; stroke: #3975D4; }
+      .repro-script { fill: #FFF8F3; stroke: #C96D43; }
+      .repro-data { fill: #FFF7F1; stroke: #C96D43; }
+      .repro-doc { fill: #FFF9F5; stroke: #C96D43; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="1100" fill="#F6F8FB"/>
+
+  <!-- Header -->
+  <text x="80" y="64" class="title">BBM Artifact · AE 流程</text>
+  <text x="80" y="94" class="subtitle">脚本 → 数据 → 论文图</text>
+
+  <!-- Common entry -->
+  <g filter="url(#shadow)">
+    <path d="M640 122 H960 V186 H640 Z M640 122 H650 V114 H670 V122 H690 V114 H710 V122 H730 V114 H750 V122 H770 V114 H790 V122 H810 V114 H830 V122 H850 V114 H870 V122 H890 V114 H910 V122 H930 V114 H950 V122" fill="#E9F0FA" stroke="#536F99" stroke-width="2"/>
+    <text x="800" y="155" text-anchor="middle" class="node-title">BBM Artifact</text>
+  </g>
+  <line x1="800" y1="186" x2="800" y2="220" stroke="#6B778C" stroke-width="2.2" marker-end="url(#arrow-neutral)"/>
+
+  <g filter="url(#shadow)">
+    <path d="M665 220 H935 V288 L920 300 H680 L665 288 Z" fill="#F0F3F7" stroke="#7B8798" stroke-width="2"/>
+    <text x="800" y="258" text-anchor="middle" class="node-title">README.md · Setup</text>
+  </g>
+  <line x1="800" y1="300" x2="800" y2="336" stroke="#6B778C" stroke-width="2.2" marker-end="url(#arrow-neutral)"/>
+
+  <g filter="url(#shadow)">
+    <polygon points="800,336 872,378 800,420 728,378" fill="#FFF7E8" stroke="#D99032" stroke-width="2"/>
+    <text x="800" y="384" text-anchor="middle" class="node-title">选择路径</text>
+  </g>
+  <path d="M760 401 C700 430 430 430 430 466" fill="none" stroke="#3975D4" stroke-width="2.4" marker-end="url(#arrow-blue)"/>
+  <path d="M840 401 C900 430 1170 430 1170 466" fill="none" stroke="#C96D43" stroke-width="2.4" marker-end="url(#arrow-orange)"/>
+
+  <!-- Equal swimlanes -->
+  <rect x="80" y="450" width="700" height="570" rx="28" fill="#F7FBFF" stroke="#BFD7F8" stroke-width="2"/>
+  <rect x="820" y="450" width="700" height="570" rx="28" fill="#FFF9F5" stroke="#F0CDBB" stroke-width="2"/>
+  <rect x="112" y="474" width="156" height="38" rx="19" fill="#E4F0FF"/>
+  <text x="190" y="500" text-anchor="middle" class="lane-title" fill="#2863BA">QUICK</text>
+  <text x="304" y="499" class="small">归档重绘</text>
+  <rect x="852" y="474" width="206" height="38" rx="19" fill="#FCEBDD"/>
+  <text x="955" y="500" text-anchor="middle" class="lane-title" fill="#B75E39">REPRODUCE</text>
+  <text x="1090" y="499" class="small">实验复现</text>
+
+  <!-- Quick lane -->
+  <g filter="url(#shadow)">
+    <path d="M300 540 H560 V612 H300 Z M300 540 H312 V532 H332 V540 H352 V532 H372 V540 H392 V532 H412 V540 H432 V532 H452 V540 H472 V532 H492 V540 H512 V532 H532 V540 H552 V532 H560 V540" class="script" stroke-width="2"/>
+    <text x="430" y="569" text-anchor="middle" class="node-title">plot.py</text>
+    <text x="430" y="592" text-anchor="middle" class="node-sub">--quick-start</text>
+  </g>
+  <line x1="430" y1="612" x2="430" y2="640" stroke="#3975D4" stroke-width="2.1" marker-end="url(#arrow-blue)"/>
+
+  <g filter="url(#shadow)">
+    <ellipse cx="430" cy="652" rx="130" ry="14" class="data" stroke-width="2"/>
+    <path d="M300 652 V708 C300 724 560 724 560 708 V652" class="data" stroke-width="2"/>
+    <ellipse cx="430" cy="708" rx="130" ry="14" fill="#F5F9FF" stroke="#3975D4" stroke-width="2"/>
+    <text x="430" y="682" text-anchor="middle" class="node-title">paper/data/</text>
+  </g>
+  <line x1="430" y1="724" x2="430" y2="752" stroke="#3975D4" stroke-width="2.1" marker-end="url(#arrow-blue)"/>
+
+  <g filter="url(#shadow)">
+    <path d="M300 764 H560 V832 H300 Z M300 764 H346 L366 748 H432 L450 764" fill="#EDF5FF" stroke="#3975D4" stroke-width="2"/>
+    <text x="430" y="806" text-anchor="middle" class="node-title">scripts/plot/</text>
+  </g>
+  <line x1="430" y1="832" x2="430" y2="860" stroke="#3975D4" stroke-width="2.1" marker-end="url(#arrow-blue)"/>
+
+  <g filter="url(#shadow)">
+    <path d="M300 872 H560 V944 H300 Z M560 872 L536 896 H560" class="doc" stroke-width="2"/>
+    <text x="430" y="904" text-anchor="middle" class="node-title">quick-start PDF</text>
+    <text x="430" y="926" text-anchor="middle" class="node-sub">figures/</text>
+  </g>
+  <line x1="430" y1="944" x2="430" y2="968" stroke="#3975D4" stroke-width="2.1" marker-end="url(#arrow-blue)"/>
+  <g filter="url(#shadow)">
+    <path d="M300 978 H560 V1020 H300 Z M560 978 L536 1002 H560" class="doc" stroke-width="2"/>
+    <text x="430" y="1005" text-anchor="middle" class="node-title">reference PDF</text>
+  </g>
+
+  <!-- Reproduce lane -->
+  <g filter="url(#shadow)">
+    <polygon points="1000,552 1034,532 1300,532 1334,552 1300,572 1034,572" fill="#FFF1E8" stroke="#C96D43" stroke-width="2"/>
+    <text x="1167" y="558" text-anchor="middle" class="node-title">submodules + Vivado</text>
+  </g>
+  <line x1="1167" y1="572" x2="1167" y2="640" stroke="#C96D43" stroke-width="2.1" marker-end="url(#arrow-orange)"/>
+
+  <g filter="url(#shadow)">
+    <path d="M1037 650 H1297 V722 H1037 Z M1037 650 H1049 V642 H1069 V650 H1089 V642 H1109 V650 H1129 V642 H1149 V650 H1169 V642 H1189 V650 H1209 V642 H1229 V650 H1249 V642 H1269 V650 H1289 V642 H1297 V650" class="repro-script" stroke-width="2"/>
+    <text x="1167" y="693" text-anchor="middle" class="node-title">build_bitstreams.py</text>
+  </g>
+  <line x1="1167" y1="722" x2="1167" y2="752" stroke="#C96D43" stroke-width="2.1" marker-end="url(#arrow-orange)"/>
+
+  <g filter="url(#shadow)">
+    <path d="M1037 764 H1297 V836 H1037 Z M1037 764 H1049 V756 H1069 V764 H1089 V756 H1109 V764 H1129 V756 H1149 V764 H1169 V756 H1189 V764 H1209 V756 H1229 V764 H1249 V756 H1269 V764 H1289 V756 H1297 V764" class="repro-script" stroke-width="2"/>
+    <text x="1167" y="795" text-anchor="middle" class="node-title">run.py</text>
+    <text x="1167" y="818" text-anchor="middle" class="node-sub">scripts/execution/</text>
+  </g>
+
+  <!-- ns-3 / FPGA compact branch -->
+  <path d="M1124 836 V850 H1005 V868" fill="none" stroke="#3975D4" stroke-width="2" marker-end="url(#arrow-blue)"/>
+  <path d="M1210 836 V850 H1329 V868" fill="none" stroke="#C96D43" stroke-width="2" marker-end="url(#arrow-orange)"/>
+  <g filter="url(#shadow)">
+    <path d="M880 874 H1128 V946 H880 Z M880 874 H892 V866 H912 V874 H932 V866 H952 V874 H972 V866 H992 V874 H1012 V866 H1032 V874 H1052 V866 H1072 V874 H1092 V866 H1112 V874 H1128 V866" class="script" stroke-width="2"/>
+    <text x="1004" y="902" text-anchor="middle" class="node-title">ns-3 · run-*.sh</text>
+    <text x="1004" y="926" text-anchor="middle" class="node-sub">results/ns3/</text>
+  </g>
+  <g filter="url(#shadow)">
+    <path d="M1206 874 H1454 V946 H1206 Z M1206 874 H1218 V866 H1238 V874 H1258 V866 H1278 V874 H1298 V866 H1318 V874 H1338 V866 H1358 V874 H1378 V866 H1398 V874 H1418 V866 H1438 V874 H1454 V874" class="repro-script" stroke-width="2"/>
+    <text x="1330" y="902" text-anchor="middle" class="node-title">FPGA · run.sh</text>
+    <text x="1330" y="926" text-anchor="middle" class="node-sub">post-process.sh</text>
+  </g>
+
+  <path d="M1004 946 V956 H1167 V966" fill="none" stroke="#3975D4" stroke-width="2" marker-end="url(#arrow-orange)"/>
+  <path d="M1330 946 V956 H1167 V966" fill="none" stroke="#C96D43" stroke-width="2" marker-end="url(#arrow-orange)"/>
+  <g filter="url(#shadow)">
+    <ellipse cx="1167" cy="978" rx="130" ry="14" class="repro-data" stroke-width="2"/>
+    <path d="M1037 978 V1014 C1037 1031 1297 1031 1297 1014 V978" class="repro-data" stroke-width="2"/>
+    <ellipse cx="1167" cy="1014" rx="130" ry="14" fill="#FFF7F1" stroke="#C96D43" stroke-width="2"/>
+    <text x="1167" y="997" text-anchor="middle" class="node-title">results/</text>
+    <text x="1167" y="1018" text-anchor="middle" class="node-sub">plot.py → reproduce PDF</text>
+  </g>
+</svg>

@@ -1,0 +1,81 @@
+<mxfile host="app.diagrams.net" modified="2026-12-21T19:00:00.000Z" agent="Codex" version="24.7.17" type="device">
+  <diagram id="bbm-ae-framework" name="BBM Artifact AE Flow">
+    <mxGraphModel dx="1600" dy="1100" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <mxCell id="entry" value="BBM Artifact" style="shape=component;whiteSpace=wrap;html=1;rounded=1;fillColor=#EAF1FB;strokeColor=#536F99;strokeWidth=2;fontColor=#1F2A3D;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="640" y="70" width="320" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="setup" value="README.md&lt;br&gt;Setup" style="shape=box3d;whiteSpace=wrap;html=1;fillColor=#F1F4F8;strokeColor=#7B8798;strokeWidth=1.5;fontColor=#1F2A3D;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="650" y="180" width="300" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="choice" value="选择路径" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFF7E8;strokeColor=#D99032;strokeWidth=1.5;fontColor=#1F2A3D;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="720" y="285" width="160" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="edge-entry" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#6B778C;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="1" source="entry" target="setup"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge-setup" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#6B778C;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="1" source="setup" target="choice"><mxGeometry relative="1" as="geometry"/></mxCell>
+
+        <mxCell id="quick-lane" value="QUICK  ·  归档重绘" style="swimlane;html=1;rounded=1;startSize=42;horizontal=1;fillColor=#F7FBFF;swimlaneFillColor=#E4F0FF;strokeColor=#BFD7F8;strokeWidth=1.5;fontColor=#2863BA;fontSize=18;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="80" y="450" width="700" height="570" as="geometry"/>
+        </mxCell>
+        <mxCell id="repro-lane" value="REPRODUCE  ·  实验复现" style="swimlane;html=1;rounded=1;startSize=42;horizontal=1;fillColor=#FFF9F5;swimlaneFillColor=#FCEBDD;strokeColor=#F0CDBB;strokeWidth=1.5;fontColor=#B75E39;fontSize=18;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="820" y="450" width="700" height="570" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="q1" value="plot.py&lt;br&gt;--quick-start" style="shape=component;whiteSpace=wrap;html=1;rounded=1;fillColor=#F7FBFF;strokeColor=#3975D4;strokeWidth=1.5;fontColor=#1F2A3D;fontSize=15;fontStyle=1;" vertex="1" parent="quick-lane">
+          <mxGeometry x="220" y="82" width="260" height="72" as="geometry"/>
+        </mxCell>
+        <mxCell id="q2" value="paper/data/" style="shape=cylinder;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#F5F9FF;strokeColor=#3975D4;strokeWidth=1.5;fontColor=#1F2A3D;fontSize=15;fontStyle=1;" vertex="1" parent="quick-lane">
+          <mxGeometry x="220" y="190" width="260" height="72" as="geometry"/>
+        </mxCell>
+        <mxCell id="q3" value="scripts/plot/" style="shape=folder;whiteSpace=wrap;html=1;fillColor=#EDF5FF;strokeColor=#3975D4;strokeWidth=1.5;fontColor=#1F2A3D;fontSize=15;fontStyle=1;" vertex="1" parent="quick-lane">
+          <mxGeometry x="220" y="298" width="260" height="68" as="geometry"/>
+        </mxCell>
+        <mxCell id="q4" value="quick-start PDF&lt;br&gt;figures/" style="shape=document;whiteSpace=wrap;html=1;fillColor=#F7FBFF;strokeColor=#3975D4;strokeWidth=1.5;fontColor=#1F2A3D;fontSize=15;fontStyle=1;" vertex="1" parent="quick-lane">
+          <mxGeometry x="220" y="402" width="260" height="72" as="geometry"/>
+        </mxCell>
+        <mxCell id="q5" value="reference PDF" style="shape=document;whiteSpace=wrap;html=1;fillColor=#F7FBFF;strokeColor=#3975D4;strokeWidth=1.5;fontColor=#1F2A3D;fontSize=15;fontStyle=1;" vertex="1" parent="quick-lane">
+          <mxGeometry x="220" y="500" width="260" height="52" as="geometry"/>
+        </mxCell>
+        <mxCell id="q12" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#3975D4;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="quick-lane" source="q1" target="q2"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="q23" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#3975D4;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="quick-lane" source="q2" target="q3"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="q34" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#3975D4;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="quick-lane" source="q3" target="q4"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="q45" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#3975D4;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="quick-lane" source="q4" target="q5"><mxGeometry relative="1" as="geometry"/></mxCell>
+
+        <mxCell id="r0" value="submodules + Vivado" style="shape=hexagon;whiteSpace=wrap;html=1;fillColor=#FFF1E8;strokeColor=#C96D43;strokeWidth=1.5;fontColor=#1F2A3D;fontSize=15;fontStyle=1;" vertex="1" parent="repro-lane">
+          <mxGeometry x="167" y="82" width="366" height="52" as="geometry"/>
+        </mxCell>
+        <mxCell id="r1" value="build_bitstreams.py" style="shape=component;whiteSpace=wrap;html=1;rounded=1;fillColor=#FFF8F3;strokeColor=#C96D43;strokeWidth=1.5;fontColor=#1F2A3D;fontSize=15;fontStyle=1;" vertex="1" parent="repro-lane">
+          <mxGeometry x="167" y="166" width="366" height="72" as="geometry"/>
+        </mxCell>
+        <mxCell id="r2" value="bitstreams/" style="shape=folder;whiteSpace=wrap;html=1;fillColor=#FFF7F1;strokeColor=#C96D43;strokeWidth=1.5;fontColor=#1F2A3D;fontSize=15;fontStyle=1;" vertex="1" parent="repro-lane">
+          <mxGeometry x="167" y="270" width="366" height="68" as="geometry"/>
+        </mxCell>
+        <mxCell id="r3" value="run.py&lt;br&gt;scripts/execution/" style="shape=component;whiteSpace=wrap;html=1;rounded=1;fillColor=#FFF8F3;strokeColor=#C96D43;strokeWidth=1.5;fontColor=#1F2A3D;fontSize=15;fontStyle=1;" vertex="1" parent="repro-lane">
+          <mxGeometry x="167" y="370" width="366" height="72" as="geometry"/>
+        </mxCell>
+        <mxCell id="r4" value="results/&lt;br&gt;plot.py → reproduce PDF" style="shape=cylinder;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#FFF7F1;strokeColor=#C96D43;strokeWidth=1.5;fontColor=#1F2A3D;fontSize=14;fontStyle=1;" vertex="1" parent="repro-lane">
+          <mxGeometry x="167" y="500" width="366" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="n1" value="ns-3&lt;br&gt;run-*.sh" style="shape=component;whiteSpace=wrap;html=1;rounded=1;fillColor=#F7FBFF;strokeColor=#3975D4;strokeWidth=1.5;fontColor=#1F2A3D;fontSize=14;fontStyle=1;" vertex="1" parent="repro-lane">
+          <mxGeometry x="24" y="430" width="242" height="58" as="geometry"/>
+        </mxCell>
+        <mxCell id="f1" value="FPGA&lt;br&gt;run.sh" style="shape=component;whiteSpace=wrap;html=1;rounded=1;fillColor=#FFF8F3;strokeColor=#C96D43;strokeWidth=1.5;fontColor=#1F2A3D;fontSize=14;fontStyle=1;" vertex="1" parent="repro-lane">
+          <mxGeometry x="434" y="430" width="242" height="58" as="geometry"/>
+        </mxCell>
+        <mxCell id="r01" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#C96D43;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="repro-lane" source="r0" target="r1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="r12" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#C96D43;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="repro-lane" source="r1" target="r2"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="r23" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#C96D43;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="repro-lane" source="r2" target="r3"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="r3n" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#3975D4;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.25;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="repro-lane" source="r3" target="n1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="r3f" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#C96D43;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.75;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="repro-lane" source="r3" target="f1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="nr4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#3975D4;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.3;entryY=0;" edge="1" parent="repro-lane" source="n1" target="r4"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="fr4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#C96D43;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.7;entryY=0;" edge="1" parent="repro-lane" source="f1" target="r4"><mxGeometry relative="1" as="geometry"/></mxCell>
+
+        <mxCell id="choice-q" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#3975D4;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.25;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="choice" target="q1"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="430" y="420"/></Array></mxGeometry></mxCell>
+        <mxCell id="choice-r" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#C96D43;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.75;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="choice" target="r0"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1170" y="420"/></Array></mxGeometry></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

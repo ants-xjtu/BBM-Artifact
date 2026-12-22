@@ -2,8 +2,7 @@
 
 from pathlib import Path
 
-from .appendix.crosscheck.config import CROSSCHECK_METHODS
-from .cases import BACKBONE
+from .cases import BACKBONE, CROSSCHECK_METHODS
 
 MOTIVATION = Path("motivation")
 FPGA_EVALUATION = Path("evaluation/fpga")
@@ -26,11 +25,6 @@ def check_table_path(path):
 
 def fpga_path(section, case):
     return section / case
-
-
-def fpga_capture_name(case):
-    """Directory name in the original FPGA capture archive."""
-    return f"motivation_{case.removeprefix('scenario-')}"
 
 
 def fpga_directory(data, case, section=MOTIVATION):

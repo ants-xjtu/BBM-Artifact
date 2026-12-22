@@ -9,7 +9,9 @@ __pycache__/
 !/results/**/.gitkeep
 /bitstreams/**/rebuild/*
 !/bitstreams/**/rebuild/.gitkeep
-/bitstreams/runtime/
+/xsim.dir/
+/xvlog.log
+/xvlog.pb
 /hybrid-buffer-paper-figures-and-scripts.zip
 /hybrid-buffer-figure-data.zip
 

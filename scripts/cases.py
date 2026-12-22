@@ -1,19 +1,17 @@
 """Case selection shared by the experiment and plotting commands."""
 
-BACKBONE = ("mawi-trace", "sndlib")
+from .experiments.fpga import VARIANTS
+from .experiments.ns3.config import BACKBONE, MOTIVATION
+
+
+CROSSCHECK_METHODS = ("bbm", "dt")
 NS3_CASES = (*BACKBONE, "leaf-spine-ai")
-# Scenario selectors and their original combined capture directory names.
-FPGA = {
-    "scenario-1": "pathological",
-    "scenario-2": "differentiation",
-    "scenario-3": "granularity",
-    "scenario-4": "reactive",
-}
+FPGA = tuple(VARIANTS)
 CASES = (*NS3_CASES, *FPGA, "crosscheck")
 GROUPS = {
     "ns3-main": NS3_CASES,
     "themis-sweep": NS3_CASES,
-    "fpga": tuple(FPGA),
+    "fpga": FPGA,
     "main": (*NS3_CASES, *FPGA),
     "all": CASES,
 }
@@ -49,3 +47,25 @@ def ns3_groups(case):
     if case in ("main", "ns3-main"):
         return ("ns3-main",)
     return ("ns3-main", "themis-sweep")
+
+
+def ns3_experiments(case, scenes):
+    """Each selected paper group runs once per workload."""
+    for group in ns3_groups(case):
+        for workload in scenes:
+            if workload in NS3_CASES:
+                yield group, workload
+    if "crosscheck" in scenes:
+        yield "crosscheck", MOTIVATION
+
+
+def fpga_experiments(scenes, method=None):
+    """A scenario/method pair always uses the same capture across paper groups."""
+    for scenario in scenes:
+        if scenario in FPGA:
+            names = (method,) if method else VARIANTS[scenario]
+            for name in names:
+                yield "fpga", scenario, name
+    if "crosscheck" in scenes:
+        for name in CROSSCHECK_METHODS:
+            yield "crosscheck", "scenario-2", name

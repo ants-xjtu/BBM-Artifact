@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build pinned FPGA bitstreams and debug probes in each method's rebuild directory."""
+"""Rebuild every selected FPGA bitstream and debug probe file from its pinned commit."""
 
 import argparse
 from contextlib import nullcontext
@@ -8,10 +8,14 @@ import re
 import shutil
 import subprocess
 import sys
+from datetime import datetime, timezone
+import json
 from tempfile import TemporaryDirectory
 
 import run
-from scripts.fpga.runner import PAIR, VARIANTS
+from scripts.experiments.fpga.runner import VARIANTS, add_image_argument
+
+PAIR = ("hb_switch.bit", "hb_switch.ltx")
 
 
 def complete(directory):
@@ -65,23 +69,87 @@ def publish(images, destination, backup):
         raise
 
 
-def build(source, destination, commit):
+def preserve_reports(run_dir, destination, commit, vivado_run_dir, vivado_jobs):
+    """Copy the latest implementation timing and resource reports beside the image."""
+    candidates = []
+    if run_dir.is_dir():
+        for path in run_dir.rglob("*"):
+            if not path.is_file() or path.suffix.lower() not in {".rpt", ".rpx"}:
+                continue
+            name = path.name.lower()
+            if any(token in name for token in (
+                    "timing", "utilization", "resource", "clock", "route_status",
+                    "drc", "methodology", "power", "bus_skew")):
+                candidates.append(path)
+    report_dir = destination / "reports"
+    report_dir.mkdir(parents=True, exist_ok=True)
+    for old in report_dir.rglob("*"):
+        if old.is_file():
+            old.unlink()
+    for source in candidates:
+        relative = source.relative_to(run_dir)
+        target = report_dir / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+    (report_dir / "build_meta.json").write_text(json.dumps({
+        "commit": commit,
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "report_count": len(candidates),
+        "vivado_run_dir": str(vivado_run_dir),
+        "vivado_jobs": vivado_jobs,
+    }, indent=2) + "\n", encoding="utf-8")
+    if not candidates:
+        raise FileNotFoundError(f"No timing/resource reports found below {run_dir} for {destination}")
+
+
+def install_flow_makefile(source, checkout):
+    """Use the working-tree flow file while keeping the pinned RTL revision."""
+    source_makefile = source / "common" / "vivado.mk"
+    checkout_makefile = checkout / "common" / "vivado.mk"
+    shutil.copy2(source_makefile, checkout_makefile)
+
+
+def build(source, destination, commit, vivado_jobs):
     destination.mkdir(parents=True, exist_ok=True)
+    vivado_run_dir = destination.resolve() / "vivado-runs"
+    if vivado_run_dir.is_symlink() or (vivado_run_dir.exists() and not vivado_run_dir.is_dir()):
+        raise ValueError(f"Expected a regular directory at {vivado_run_dir}")
+    if vivado_run_dir.is_dir():
+        shutil.rmtree(vivado_run_dir)
     # Keep the checkout on the destination filesystem so publication uses renames.
     with TemporaryDirectory(prefix=".build-", dir=destination) as tmp:
         checkout = Path(tmp) / "source"
         subprocess.run(["git", "clone", "--quiet", "--local", "--no-hardlinks",
                         "--no-checkout", source, checkout], check=True)
         subprocess.run(["git", "checkout", "--quiet", "--detach", commit], cwd=checkout, check=True)
+        install_flow_makefile(source, checkout)
+        build_log = checkout / "build.log"
         try:
-            subprocess.run(["make", "all"], cwd=checkout, check=True)
+            with build_log.open("w", encoding="utf-8") as log:
+                subprocess.run(["make", f"VIVADO_RUN_DIR={vivado_run_dir}",
+                                f"VIVADO_JOBS={vivado_jobs}",
+                                "all"],
+                               cwd=checkout, check=True,
+                               stdout=log, stderr=subprocess.STDOUT)
         except subprocess.CalledProcessError as exc:
-            raise RuntimeError(f"Build failed for {destination} at {commit}: {exc}") from exc
+            try:
+                preserve_reports(vivado_run_dir, destination, commit,
+                                 vivado_run_dir, vivado_jobs)
+            except FileNotFoundError:
+                destination.joinpath("reports").mkdir(parents=True, exist_ok=True)
+            if build_log.is_file():
+                shutil.copy2(build_log, destination / "reports" / "build.log")
+            raise RuntimeError(f"Build failed for {destination} at {commit}: {exc}. "
+                               f"See {destination / 'reports' / 'build.log'}") from exc
         images = checkout / "fpga"
         if not complete(images):
             raise FileNotFoundError(f"FPGA build {commit} did not produce a nonempty {PAIR[0]} "
                                     f"and {PAIR[1]} for {destination}")
         publish(images, destination, Path(tmp) / "previous")
+        preserve_reports(vivado_run_dir, destination, commit,
+                         vivado_run_dir, vivado_jobs)
+        if build_log.is_file():
+            shutil.copy2(build_log, destination / "reports" / "build.log")
 
 
 def build_selected(args):
@@ -92,21 +160,20 @@ def build_selected(args):
         methods = (args.method,) if args.method else VARIANTS[case]
         for method in methods:
             variant = VARIANTS[case][method]
-            destination = run.ROOT / "bitstreams" / case / method / "rebuild"
-            if complete(destination):
-                print(f"Skipping existing pair in {destination}", flush=True)
-                continue
+            destination = run.ROOT / "bitstreams" / case / method / args.fpga_images
             builds.append((destination, variant["commit"]))
             if args.dry_run:
                 print(f"{variant['branch']} @ {variant['commit']}: make all -> "
-                      f"{destination}/hb_switch.{{bit,ltx}}")
-    if args.dry_run or not builds:
+                      f"{destination}/hb_switch.{{bit,ltx}}; "
+                      f"Vivado runs -> {destination / 'vivado-runs'}; "
+                      f"jobs={args.jobs}")
+    if args.dry_run:
         return
 
     preflight(source, builds)
     for index, (destination, commit) in enumerate(builds, 1):
         print(f"[{index}/{len(builds)}] {commit}: make all -> {destination}", flush=True)
-        build(source, destination, commit)
+        build(source, destination, commit, args.jobs)
         print(f"Saved {PAIR[0]} and {PAIR[1]} in {destination}", flush=True)
 
 
@@ -114,8 +181,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--case", choices=VARIANTS, help="Build only this FPGA scenario.")
     parser.add_argument("--method", help="Build one method in the selected scenario.")
+    parser.add_argument("--jobs", type=int, default=12,
+                        help="Parallel Vivado child runs (default: %(default)s).")
+    add_image_argument(parser, "Replace the bitstream and probes in this directory after a successful build")
     parser.add_argument("--dry-run", action="store_true", help="Show the plan without Git or Vivado.")
     args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
     if args.method is not None and args.method not in VARIANTS.get(args.case, {}):
         parser.error("--method requires a valid method for a single FPGA scenario")
 
