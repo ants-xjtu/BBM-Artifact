@@ -5,8 +5,7 @@ It contains the ns-3 simulation, the FPGA implementation, experiment runners,
 plotting scripts, and the data needed to reproduce the paper figures. The
 instructions below start with access to the remote FPGA testbed, prepare the
 plotting environment, run a small end-to-end crosscheck, and then describe the
-complete reproduction workflow. The [paper figure index](paper/README.md) lists
-the scripts and reference PDFs for every result.
+complete reproduction workflow.
 
 ## Getting Started Instructions
 
