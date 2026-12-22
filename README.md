@@ -1,11 +1,26 @@
 # BBM Artifact
 
-This artifact accompanies the paper on BBM, a switch buffer management policy.
-It contains the ns-3 simulation, the FPGA implementation, experiment runners,
-plotting scripts, and the data needed to reproduce the paper figures. The
-instructions below start with access to the remote FPGA testbed, prepare the
-plotting environment, run a small end-to-end crosscheck, and then describe the
-complete reproduction workflow.
+This repository provides the artifact evaluation package for the NSDI '27 paper
+[BBM: Bandwidth-Centric Buffer Management for Hybrid-Buffer Routers](https://dfshan.github.io/publications/).
+
+- **Artifacts Available**
+  - The ns-3 simulation code is open source at
+    [`ants-xjtu/ns-3-hybrid-buffer`](https://github.com/ants-xjtu/ns-3-hybrid-buffer),
+    using the `nsdi27-artifacts` branch.
+  - The FPGA implementation is open source at
+    [`ants-xjtu/BBM-fpga`](https://github.com/ants-xjtu/BBM-fpga).
+
+- **Artifacts Functional**
+  - The `Getting Started Instructions` provide instructions for preparing the
+    environment and running a quick crosscheck experiment to verify the basic
+    functionality of the artifact.
+
+- **Results Reproduced**
+  - The `Detailed Instructions` provide complete guidance for reproducing the
+    results presented in the paper, including the full evaluation workflow and
+    the commands for each experiment scenario.
+  - The FPGA experiments require a Xilinx Alveo U50 FPGA, which reviewers can
+    access through the provided remote testbed.
 
 ## Getting Started Instructions
 
